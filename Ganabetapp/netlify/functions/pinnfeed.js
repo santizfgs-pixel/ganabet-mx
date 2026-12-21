@@ -2,7 +2,8 @@
 exports.handler = async (event) => {
   const apiKey = event.queryStringParameters?.apiKey || event.headers['x-api-key'] || '';
   const sport = event.queryStringParameters?.sport || 'soccer';
-  const limit = event.queryStringParameters?.limit || '50';
+  const limit = event.queryStringParameters?.limit || '150';
+  const offset = event.queryStringParameters?.offset || '0';
   const main = event.queryStringParameters?.main || 'true';
 
   if (!apiKey) {
@@ -17,7 +18,7 @@ exports.handler = async (event) => {
   const timeoutId = setTimeout(() => controller.abort(), 7000);
 
   try {
-    const url = `https://pinnfeed.io/v1/odds?sport=${encodeURIComponent(sport)}&limit=${encodeURIComponent(limit)}&main=${encodeURIComponent(main)}`;
+    const url = `https://pinnfeed.io/v1/odds?sport=${encodeURIComponent(sport)}&limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}&main=${encodeURIComponent(main)}`;
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
