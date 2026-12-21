@@ -1752,15 +1752,26 @@
         updateBankrollUI();
       }
 
-      saveState();
-      renderTickets();
-      if (floatingViewerOpen) renderFloatingBody();
-    }
+      // Auto-liquidar el ticket completo al validar sus selecciones
+      if (t.status === 'pending' && t.picks.length > 0) {
+        const statuses = t.picks.map(x => x.pickStatus || 'pending');
+        if (statuses.includes('lost')) {
+          t.status = 'lost';
+          showToast(`Ticket ${t.id} liquidado: PERDIDO`, 'error');
+        } else if (!statuses.includes('pending')) {
+          if (statuses.includes('won')) {
+            t.status = 'won';
+            appState.bankroll = Number((appState.bankroll + t.potentialReturn).toFixed(2));
+            showToast(`Ticket ${t.id} liquidado: GANADO (+${formatMoney(t.potentialReturn)})`, 'success');
+          } else {
+            t.status = 'push';
+            appState.bankroll = Number((appState.bankroll + t.stake).toFixed(2));
+            showToast(`Ticket ${t.id} liquidado: PUSH`, 'warning');
+          }
+          updateBankrollUI();
+        }
+      }
 
-    function updatePickScore(ticketId, pickIndex, scoreVal) {
-      const t = appState.tickets.find(x => x.id === ticketId);
-      if (!t || !t.picks || !t.picks[pickIndex]) return;
-      t.picks[pickIndex].score = String(scoreVal || '').trim();
       saveState();
       renderTickets();
       if (floatingViewerOpen) renderFloatingBody();
@@ -1911,20 +1922,29 @@
       btn.disabled = true;
       btn.querySelector('span').textContent = 'Generando...';
       try {
-        const canvas = await html2canvas(card, { scale: 2, backgroundColor: '#DC2626', useCORS: true });
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const canvas = await html2canvas(card, {
+          scale: 2,
+          backgroundColor: '#DC2626',
+          useCORS: true,
+          allowTaint: true,
+          logging: false
+        });
+        const dataUrl = canvas.toDataURL('image/png');
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
         const fileName = `ticket_${sharingTicketId || 'ganabet'}.png`;
         const file = new File([blob], fileName, { type: 'image/png' });
 
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], title: `Ticket ${sharingTicketId}` });
         } else {
-          const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
-          a.href = url;
+          a.href = dataUrl;
           a.download = fileName;
+          document.body.appendChild(a);
           a.click();
-          URL.revokeObjectURL(url);
+          document.body.removeChild(a);
           showToast('Imagen descargada (lista para enviar)', 'success');
         }
       } catch (e) {
