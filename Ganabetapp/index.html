@@ -892,6 +892,7 @@
 
       let hRow = null;
       let aRow = null;
+      let diag = [];
 
       // 1) Football Charts (4.ª API, caché 6h)
       const fcSlug = getFootballChartsSlug(m.league);
@@ -909,15 +910,17 @@
         } catch (e) {}
 
         if (fcRows.length === 0) {
-          box.innerHTML = `<span class="text-[#A1A1AA]">Consultando tabla en Football Charts...</span>`;
+          box.innerHTML = `<span class="text-[#A1A1AA]">Consultando tabla en Football Charts (${fcSlug})...</span>`;
           try {
             const url = `/.netlify/functions/footballcharts?path=${encodeURIComponent(`leagues/${fcSlug}/table/`)}&apiKey=${encodeURIComponent(apiKeys.footballcharts)}`;
             const res = await fetch(url);
             if (res.ok) {
               const data = await res.json();
-              const list = Array.isArray(data) ? data : (data.table || data.standings || data.data || data.results || []);
+              const list = Array.isArray(data)
+                ? data
+                : (data.table || data.standings || data.rows || data.data || data.results || []);
               list.forEach((r, idx) => {
-                const name = r.team?.name || r.team || r.team_name || r.name;
+                const name = r.team?.name || r.team || r.team_name || r.club || r.name;
                 if (!name) return;
                 fcRows.push({
                   name: String(name),
@@ -929,19 +932,28 @@
               });
               if (fcRows.length > 0) {
                 try { localStorage.setItem(fcKey, JSON.stringify({ ts: Date.now(), rows: fcRows })); } catch (e) {}
+              } else {
+                diag.push(`FC(${fcSlug}): 0 filas`);
               }
+            } else {
+              diag.push(`FC(${fcSlug}): HTTP ${res.status}`);
             }
-          } catch (e) {}
+          } catch (e) {
+            diag.push(`FC: Error red`);
+          }
         }
         if (fcRows.length > 0) {
           hRow = fcRows.find(r => teamNamesMatch(r.name, m.home));
           aRow = fcRows.find(r => teamNamesMatch(r.name, m.away));
+          if (!hRow && !aRow) diag.push(`FC(${fcSlug}): sin match (${fcRows.length} eq.)`);
         }
+      } else if (!fcSlug) {
+        diag.push(`FC: liga no mapeada (${m.league})`);
       }
 
       if (!hRow && !aRow) {
         if (!apiKeys.sportapi && !apiKeys.apisports) {
-          box.innerHTML = `<span class="text-[#F59E0B]">Sin tabla en Football Charts para esta liga.</span>`;
+          box.innerHTML = `<span class="text-[#F59E0B]">Sin tabla en Football Charts (${diag.join(' · ')}).</span>`;
           return;
         }
       }
@@ -1057,7 +1069,8 @@
       }
 
       if (!hRow && !aRow) {
-        box.innerHTML = `<span class="text-[#A1A1AA]">Sin tabla disponible para esta liga.</span>`;
+        const extra = diag.length ? ` (${diag.join(' · ')})` : '';
+        box.innerHTML = `<span class="text-[#A1A1AA]">Sin tabla disponible para esta liga${extra}.</span>`;
         return;
       }
       box.innerHTML = `
