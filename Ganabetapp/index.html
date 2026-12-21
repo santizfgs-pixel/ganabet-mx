@@ -1941,20 +1941,20 @@
               const list = data.response || data.data || data.fixtures || data.matches || [];
               saRawCount += list.length;
               list.forEach(item => {
-                const hName = item.teams?.home?.name || item.home_team || item.home?.name;
-                const aName = item.teams?.away?.name || item.away_team || item.away?.name;
-                const hGoals = item.goals?.home ?? item.score?.home;
-                const aGoals = item.goals?.away ?? item.score?.away;
-                if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined) return;
-                const statusShort = String(item.fixture?.status?.short || item.status || '').toUpperCase();
-                const isFin = ['FT', 'AET', 'PEN', 'FINISHED'].includes(statusShort);
-                const isLiveNow = ['1H', 'HT', '2H', 'ET', 'LIVE'].includes(statusShort);
+                const hName = item.teams?.home?.name || item.home_team || item.homeTeam?.name || item.home?.name || item.homeName;
+                const aName = item.teams?.away?.name || item.away_team || item.awayTeam?.name || item.away?.name || item.awayName;
+                const hGoals = item.goals?.home ?? item.score?.home ?? item.score?.fulltime?.home ?? item.home_score ?? item.homeScore ?? item.result?.home;
+                const aGoals = item.goals?.away ?? item.score?.away ?? item.score?.fulltime?.away ?? item.away_score ?? item.awayScore ?? item.result?.away;
+                if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined || hGoals === '' || aGoals === '') return;
+                const statusShort = String(item.fixture?.status?.short || item.status?.short || item.status || '').toUpperCase();
+                const isFin = ['FT', 'AET', 'PEN', 'FINISHED', 'ENDED'].includes(statusShort);
+                const isLiveNow = ['1H', 'HT', '2H', 'ET', 'LIVE', 'INPLAY', 'IN_PLAY'].includes(statusShort);
                 const entry = {
                   home: String(hName), away: String(aName),
                   hNorm: normTeamName(hName), aNorm: normTeamName(aName),
                   hGoals: Number(hGoals), aGoals: Number(aGoals),
                   score: `${Number(hGoals)}:${Number(aGoals)}`,
-                  statusLabel: isFin ? 'FT' : isLiveNow ? 'LIVE' : statusShort,
+                  statusLabel: isFin ? 'FT' : isLiveNow ? 'LIVE' : (statusShort || 'LIVE'),
                   isLive: isLiveNow, isFinished: isFin
                 };
                 liveScoresMap[`${entry.hNorm}__${entry.aNorm}`] = entry;
