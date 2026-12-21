@@ -1870,21 +1870,20 @@
           <div class="p-3 space-y-2.5">
             ${t.picks.map(p => {
               const pStatus = p.pickStatus || 'pending';
-              const badgeStyle = 'display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:9999px;color:#fff;font-size:10px;font-weight:700;vertical-align:middle;margin-left:5px;flex-shrink:0;';
               const pBadge = pStatus === 'won'
-                ? `<span style="${badgeStyle}background:#22C55E;">✓</span>`
+                ? `<svg width="16" height="16" viewBox="0 0 16 16" style="display:block;flex-shrink:0;" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="8" fill="#22C55E"/><path d="M4.6 8.3l2.2 2.2 4.6-4.7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
                 : pStatus === 'lost'
-                  ? `<span style="${badgeStyle}background:#EF4444;">✕</span>`
+                  ? `<svg width="16" height="16" viewBox="0 0 16 16" style="display:block;flex-shrink:0;" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="8" fill="#EF4444"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>`
                   : pStatus === 'push'
-                    ? `<span style="${badgeStyle}background:#52525B;">—</span>`
+                    ? `<svg width="16" height="16" viewBox="0 0 16 16" style="display:block;flex-shrink:0;" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="8" fill="#52525B"/><path d="M4.8 8h6.4" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>`
                     : '';
               return `
                 <div class="bg-[#27272A] rounded-lg px-3 py-2.5 space-y-1">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0 flex-1 text-[13px] font-bold text-white leading-snug break-words">${p.selection}</div>
-                    <div class="flex items-center shrink-0 leading-snug">
+                    <div class="flex items-center gap-1.5 shrink-0 leading-snug">
                       ${pBadge}
-                      <span class="font-mono-num text-[13px] font-bold text-white ml-1.5">${formatOdd(p.decimalOdds)}</span>
+                      <span class="font-mono-num text-[13px] font-bold text-white">${formatOdd(p.decimalOdds)}</span>
                     </div>
                   </div>
                   <div class="text-[11px] text-[#A1A1AA] leading-snug">[${p.marketType}] ${p.league}</div>
@@ -2519,7 +2518,25 @@
           });
         });
 
+        // Asegurar auto-liquidación de cualquier ticket pendiente cuyas selecciones ya estén todas validadas
+        pending.forEach(t => {
+          if (t.status !== 'pending' || !t.picks.length) return;
+          const statuses = t.picks.map(x => x.pickStatus || 'pending');
+          if (statuses.includes('lost')) {
+            t.status = 'lost';
+          } else if (!statuses.includes('pending')) {
+            if (statuses.includes('won')) {
+              t.status = 'won';
+              appState.bankroll = Number((appState.bankroll + t.potentialReturn).toFixed(2));
+            } else {
+              t.status = 'push';
+              appState.bankroll = Number((appState.bankroll + t.stake).toFixed(2));
+            }
+          }
+        });
+
         saveState();
+        updateBankrollUI();
         renderMatches();
         renderTickets();
         if (floatingViewerOpen) renderFloatingBody();
