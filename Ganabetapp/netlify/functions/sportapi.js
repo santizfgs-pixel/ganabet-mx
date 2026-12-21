@@ -1,4 +1,4 @@
-// Netlify Function: proxy sin CORS para SportAPI (sportapi.ai)
+// Netlify Function: proxy sin CORS para SportAPI (sportapi.ai) con timeout controlado
 exports.handler = async (event) => {
   const apiKey = event.queryStringParameters?.apiKey || event.headers['x-api-key'] || '';
   const path = event.queryStringParameters?.path || 'matches?live=true';
@@ -11,14 +11,20 @@ exports.handler = async (event) => {
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7000);
+
   try {
     const url = `https://api.sportapi.ai/v1/football/${path}`;
     const response = await fetch(url, {
+      signal: controller.signal,
       headers: {
         'Authorization': `Bearer ${apiKey}`,
-        'x-api-key': apiKey
+        'x-api-key': apiKey,
+        'Accept': 'application/json'
       }
     });
+    clearTimeout(timeoutId);
     const text = await response.text();
     return {
       statusCode: response.status,
@@ -29,10 +35,16 @@ exports.handler = async (event) => {
       body: text
     };
   } catch (err) {
+    clearTimeout(timeoutId);
+    const isTimeout = err.name === 'AbortError';
     return {
-      statusCode: 500,
+      statusCode: isTimeout ? 504 : 500,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ error: err.message })
+      body: JSON.stringify({
+        error: isTimeout
+          ? 'SportAPI tardó más de 7s en responder desde Netlify.'
+          : err.message
+      })
     };
   }
 };
