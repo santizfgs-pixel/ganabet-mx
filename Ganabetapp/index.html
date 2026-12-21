@@ -1812,12 +1812,12 @@
           ${t.status === 'pending' ? `
           <div id="cashout-box-${t.id}" class="hidden px-4 py-2.5 bg-[#1C1C1F] border-t border-[#26262A] space-y-2">
             <div class="flex items-center justify-between text-[11px] font-mono-num">
-              <span class="text-[#A1A1AA]">Cash Out sugerido:</span>
+              <span class="text-[#A1A1AA]">Suggested Cash Out:</span>
               <button type="button" onclick="document.getElementById('cashout-val-${t.id}').value='${calculateCashoutSuggestion(t)}'" class="text-[#F59E0B] font-bold hover:underline">${formatMoney(calculateCashoutSuggestion(t))}</button>
             </div>
             <div class="flex items-center gap-2">
               <input id="cashout-val-${t.id}" type="number" step="any" min="0" value="${calculateCashoutSuggestion(t)}" class="flex-1 rounded-lg bg-[#0A0A0A] border border-[#26262A] px-2.5 py-1 text-xs font-mono-num text-[#FAFAFA]" />
-              <button type="button" onclick="applyCashout('${t.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B] text-black font-display uppercase text-xs font-bold">Aplicar</button>
+              <button type="button" onclick="applyCashout('${t.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B] text-black font-display uppercase text-xs font-bold">Apply</button>
             </div>
           </div>` : ''}
 
