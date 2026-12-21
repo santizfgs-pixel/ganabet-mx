@@ -558,6 +558,7 @@
     let sharingTicketId = null;
     let roiChartInstance = null;
     let liveScoresMap = {}; // { normKey: { score, statusLabel, isLive, isFinished } }
+
     // -------------------- HELPERS --------------------
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -738,7 +739,6 @@
         let added = 0;
         list.forEach(m => {
           if (!isValidMatch(m)) return;
-          // Separar estrictamente por deporte según el nombre de la liga (excepto si se elige "all")
           if (sport !== 'all') {
             const lName = String(m.league || '').toLowerCase();
             const isBasket = lName.includes('nba') || lName.includes('basket') || lName.includes('euroleague') || (lName.includes('ncaa') && lName.includes('bask'));
@@ -749,7 +749,6 @@
             if (sport === 'nfl' && !isNfl) return;
             if (sport === 'baseball' && !isBaseball) return;
           }
-          // Normalizar estructura de momios si proviene de caché antigua para evitar NaN
           if (!m.spread || typeof m.spread !== 'object') {
             m.spread = { line: -0.5, homeOdd: 1.91, awayOdd: 1.91 };
           } else {
@@ -803,12 +802,10 @@
         }
       };
 
-      // 1) Buscar primero en la clave exacta del deporte
       const exactData = tryParse(localStorage.getItem(exactKey));
       if (exactData && exactData.list.length > 0) {
         addUnique(exactData.list, exactData.time);
       }
-      // 2) Escaneo de cachés previas que correspondan SOLO al mismo deporte (o a "all")
       Object.keys(localStorage).forEach(k => {
         if (k === exactKey || k === STATE_KEY || k === KEYS_STORAGE || k === SPORTS_CATALOG_CACHE) return;
         const lower = k.toLowerCase();
@@ -851,7 +848,6 @@
         document.getElementById('cacheStatusText').textContent = 'Modo Demo listo';
       }
 
-      // Reiniciar filtros para asegurar que se muestren todos los partidos cargados
       document.getElementById('leagueFilterSelect').value = 'all';
       document.getElementById('dateFilterSelect').value = 'all';
       populateDynamicFilters();
@@ -865,7 +861,6 @@
       btn.disabled = true;
       btn.querySelector('span').textContent = 'Actualizando...';
 
-      // Conservar partidos previos en caché para fusionar si alguna liga falla o se agota la cuota
       const prevCached = readCachedMatchesForSport(sport).matches;
       const mergedMap = new Map();
       prevCached.forEach(m => { if (m && m.id) mergedMap.set(m.id, m); });
@@ -916,7 +911,6 @@
           baseball: ['baseball_mlb']
         };
         const curated = priorityKeys[sport] || priorityKeys.all;
-        // Usar primero las ligas prioritarias activas; si no hay catálogo, usar la lista curada directamente
         const activeSet = new Set(keys);
         const matchedPriority = keys.length ? curated.filter(k => activeSet.has(k)) : curated;
         const targetKeys = matchedPriority.length ? matchedPriority : curated;
@@ -1534,7 +1528,6 @@
         }
         const comb = getCombinedOdds();
         const ret = stakeValue * comb;
-        // Agrupar selecciones por partido para mostrar SGP en todos los deportes
         const groups = [];
         const groupMap = new Map();
         betSlip.forEach(p => {
@@ -1746,7 +1739,6 @@
       const oldReturn = t.potentialReturn;
       p.pickStatus = p.pickStatus === status ? 'pending' : status;
 
-      // Recalcular momio y ganancia excluyendo los partidos anulados/push (momio = 1.00)
       const activePicks = t.picks.filter(x => (x.pickStatus || 'pending') !== 'push');
       const newDec = activePicks.length > 0
         ? Number(activePicks.reduce((acc, x) => acc * Number(x.decimalOdds || 1), 1).toFixed(2))
@@ -1755,7 +1747,6 @@
       t.americanOdds = newDec > 1 ? decimalToAmerican(newDec) : '—';
       t.potentialReturn = Number((t.stake * newDec).toFixed(2));
 
-      // Si el ticket ya estaba marcado como GANADO, ajustar la diferencia en el bankroll
       if (t.status === 'won' && t.potentialReturn !== oldReturn) {
         appState.bankroll = Number((appState.bankroll + (t.potentialReturn - oldReturn)).toFixed(2));
         updateBankrollUI();
@@ -1780,7 +1771,6 @@
       if (typeof t.cashOutLiveOdd === 'number' && t.cashOutLiveOdd > 1) {
         return Number(((t.stake * t.decimalOdds) / t.cashOutLiveOdd * 0.94).toFixed(2));
       }
-      // Si no hay momio en vivo ingresado, mostrar valor base con margen de casa (~94%)
       return Number((t.stake * 0.94).toFixed(2));
     }
 
@@ -1869,25 +1859,26 @@
           <div class="p-3 space-y-2.5">
             ${t.picks.map(p => {
               const pStatus = p.pickStatus || 'pending';
+              const badgeStyle = 'display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:9999px;color:#fff;font-size:10px;font-weight:700;vertical-align:middle;margin-left:5px;flex-shrink:0;';
               const pBadge = pStatus === 'won'
-                ? `<span style="background:#22C55E" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">✓</span>`
+                ? `<span style="${badgeStyle}background:#22C55E;">✓</span>`
                 : pStatus === 'lost'
-                  ? `<span style="background:#EF4444" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">✕</span>`
+                  ? `<span style="${badgeStyle}background:#EF4444;">✕</span>`
                   : pStatus === 'push'
-                    ? `<span style="background:#52525B" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">—</span>`
+                    ? `<span style="${badgeStyle}background:#52525B;">—</span>`
                     : '';
               return `
                 <div class="bg-[#27272A] rounded-lg px-3 py-2.5 space-y-1">
                   <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[13px] font-bold text-white leading-snug break-words">${p.selection}</span>
+                    <div class="min-w-0 flex-1 text-[13px] font-bold text-white leading-snug break-words">${p.selection}</div>
+                    <div class="flex items-center shrink-0 leading-snug">
                       ${pBadge}
+                      <span class="font-mono-num text-[13px] font-bold text-white ml-1.5">${formatOdd(p.decimalOdds)}</span>
                     </div>
-                    <span class="font-mono-num text-[13px] font-bold text-white shrink-0 leading-snug">${formatOdd(p.decimalOdds)}</span>
                   </div>
                   <div class="text-[11px] text-[#A1A1AA] leading-snug">[${p.marketType}] ${p.league}</div>
                   <div class="flex items-start justify-between gap-2 text-[12px]">
-                    <span class="font-semibold text-[#FAFAFA] leading-snug break-words">${p.event}</span>
+                    <span class="font-semibold text-[#FAFAFA] leading-snug break-words min-w-0 flex-1">${p.event}</span>
                     <span class="font-mono-num font-bold text-white shrink-0 leading-snug">${p.score || '—'}</span>
                   </div>
                   ${p.matchDate ? `<div class="text-[10px] font-mono-num text-[#A1A1AA] leading-snug pt-0.5">${p.matchDate}</div>` : ''}
@@ -2197,24 +2188,32 @@
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(fc|cf|sc|ac|cd|ud|sd|club|de|la|el|real|sporting|united|city)\b/g, '')
-        .replace(/[^a-z0-9]/g, '')
+        .replace(/\b(fc|cf|sc|ac|cd|ud|sd|sv|vfb|vfl|tsg|rb|fk|sk|jk|afc|club|de|la|el|real|sporting|united|city|and|hove|albion|town|borussia|athletic|hotspur|wanderers|rovers|county)\b/g, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, '')
         .trim();
+    }
+
+    function teamNamesMatch(nameA, nameB) {
+      const a = normTeamName(nameA);
+      const b = normTeamName(nameB);
+      if (!a || !b) return false;
+      if (a === b || a.includes(b) || b.includes(a)) return true;
+      // Alias comunes (ej. M'gladbach / Gladbach vs Monchengladbach)
+      if ((a.includes('gladbach') && b.includes('gladbach')) || (a.includes('schalke') && b.includes('schalke'))) return true;
+      if ((a.includes('brighton') && b.includes('brighton')) || (a.includes('ipswich') && b.includes('ipswich'))) return true;
+      return false;
     }
 
     function evaluateSoccerPick(pick, homeName, awayName, hGoals, aGoals) {
       const mType = String(pick.marketType || '').toLowerCase();
       const sel = String(pick.selection || '').toLowerCase();
       const total = hGoals + aGoals;
-      const nHome = normTeamName(homeName);
-      const nAway = normTeamName(awayName);
 
-      // No auto-liquidar corners ni tarjetas si no vienen estadísticas
       if (mType.includes('corner') || mType.includes('tarjeta') || sel.includes('corner') || sel.includes('tarjeta')) {
         return null;
       }
 
-      // Ambos Anotan (BTTS)
       if (mType === 'btts' || sel.includes('ambos anotan')) {
         const bothScored = hGoals > 0 && aGoals > 0;
         if (sel.includes('sí') || sel.includes('si')) return bothScored ? 'won' : 'lost';
@@ -2222,7 +2221,6 @@
         return null;
       }
 
-      // Doble Oportunidad (DO)
       if (mType === 'do' || sel.startsWith('1x') || sel.startsWith('12') || sel.startsWith('x2')) {
         if (sel.startsWith('1x')) return hGoals >= aGoals ? 'won' : 'lost';
         if (sel.startsWith('12')) return hGoals !== aGoals ? 'won' : 'lost';
@@ -2230,7 +2228,6 @@
         return null;
       }
 
-      // Totales (Over / Under Goles)
       const ouMatch = sel.match(/(over|under|más de|menos de)\s*([0-9]+(?:\.[0-9]+)?)/i);
       if (ouMatch) {
         const dir = ouMatch[1].toLowerCase();
@@ -2240,25 +2237,23 @@
         return total < line ? 'won' : 'lost';
       }
 
-      // Hándicap Asiático (HA)
       const haMatch = sel.match(/\(([+-]?[0-9]+(?:\.[0-9]+)?)\)/);
       if (mType === 'ha' && haMatch) {
         const line = parseFloat(haMatch[1]);
-        const nSel = normTeamName(sel.replace(/\(.*\)/, ''));
-        const isHomePick = nHome && (nSel.includes(nHome) || nHome.includes(nSel));
-        const isAwayPick = nAway && (nSel.includes(nAway) || nAway.includes(nSel));
+        const selClean = sel.replace(/\(.*\)/, '');
+        const isHomePick = teamNamesMatch(selClean, homeName);
+        const isAwayPick = teamNamesMatch(selClean, awayName);
         if (!isHomePick && !isAwayPick) return null;
         const diff = (isHomePick ? hGoals - aGoals : aGoals - hGoals) + line;
         if (diff === 0) return 'push';
         return diff > 0 ? 'won' : 'lost';
       }
 
-      // Resultado Final (ML)
       if (mType === 'ml' || sel.includes('(ml)') || sel.includes('empate')) {
         if (sel.includes('empate') || sel === 'x') return hGoals === aGoals ? 'won' : 'lost';
-        const nSel = normTeamName(sel.replace('(ml)', ''));
-        if (nHome && (nSel.includes(nHome) || nHome.includes(nSel))) return hGoals > aGoals ? 'won' : 'lost';
-        if (nAway && (nSel.includes(nAway) || nAway.includes(nSel))) return aGoals > hGoals ? 'won' : 'lost';
+        const selClean = sel.replace('(ml)', '');
+        if (teamNamesMatch(selClean, homeName)) return hGoals > aGoals ? 'won' : 'lost';
+        if (teamNamesMatch(selClean, awayName)) return aGoals > hGoals ? 'won' : 'lost';
       }
 
       return null;
@@ -2390,7 +2385,7 @@
           }
         }
 
-        // 2) API-SPORTS (respaldo directo sin CORS · 3 consultas ligeras: live=all, hoy, ayer)
+        // 2) API-SPORTS (respaldo directo sin CORS)
         if (!onlySportApi && apiKeys.apisports && allTodayMatches.length === 0) {
           const todayStr = new Date().toISOString().slice(0, 10);
           const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -2421,7 +2416,7 @@
           }
         }
 
-        // 3) Complemento con The Odds API para NBA, NFL, MLB y ligas principales de fútbol
+        // 3) Complemento con The Odds API
         if (!onlySportApi && apiKeys.oddsapi) {
           const scoreLeagues = [
             'basketball_nba', 'americanfootball_nfl', 'baseball_mlb',
@@ -2474,13 +2469,12 @@
           t.picks.forEach((p, idx) => {
             const evParts = String(p.event || '').split(/\s+vs\s+/i);
             if (evParts.length < 2) return;
-            const pHome = normTeamName(evParts[0]);
-            const pAway = normTeamName(evParts[1]);
+            const pHomeRaw = evParts[0];
+            const pAwayRaw = evParts[1];
 
             // 1) Buscar primero en finalizados para auto-liquidar
             const foundFin = finishedMatches.find(fm =>
-              (fm.hNorm.includes(pHome) || pHome.includes(fm.hNorm)) &&
-              (fm.aNorm.includes(pAway) || pAway.includes(fm.aNorm))
+              teamNamesMatch(fm.home, pHomeRaw) && teamNamesMatch(fm.away, pAwayRaw)
             );
             if (foundFin) {
               p.score = `${foundFin.hGoals}:${foundFin.aGoals}`;
@@ -2495,9 +2489,7 @@
 
             // 2) Si sigue en juego, mostrar marcador y minuto en vivo
             const foundLive = allTodayMatches.find(fm =>
-              fm.isLive &&
-              (fm.hNorm.includes(pHome) || pHome.includes(fm.hNorm)) &&
-              (fm.aNorm.includes(pAway) || pAway.includes(fm.aNorm))
+              fm.isLive && teamNamesMatch(fm.home, pHomeRaw) && teamNamesMatch(fm.away, pAwayRaw)
             );
             if (foundLive) {
               p.score = foundLive.score;
