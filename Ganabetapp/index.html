@@ -1940,7 +1940,7 @@
                   hNorm: normTeamName(hName), aNorm: normTeamName(aName),
                   hGoals: Number(hGoals), aGoals: Number(aGoals),
                   score: `${Number(hGoals)}:${Number(aGoals)}`,
-                  statusLabel: isFin ? 'Finalizado' : isLiveNow ? 'EN VIVO' : statusShort,
+                  statusLabel: isFin ? 'FT' : isLiveNow ? 'LIVE' : statusShort,
                   isLive: isLiveNow, isFinished: isFin
                 };
                 allTodayMatches.push(entry);
@@ -1982,7 +1982,7 @@
               if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined) return;
               const isFin = ['FT', 'AET', 'PEN'].includes(statusShort);
               const isLiveNow = ['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE'].includes(statusShort);
-              const statusLabel = isFin ? 'Finalizado' : statusShort === 'HT' ? 'Medio Tiempo' : (elapsed ? `Min ${elapsed}'` : 'EN VIVO');
+              const statusLabel = isFin ? 'FT' : statusShort === 'HT' ? 'HT' : (elapsed ? `LIVE ${elapsed}'` : 'LIVE');
               const entry = {
                 home: String(hName), away: String(aName),
                 hNorm: normTeamName(hName), aNorm: normTeamName(aName),
@@ -2010,7 +2010,7 @@
             const foundFin = finishedMatches.find(fm => teamNamesMatch(fm.home, evParts[0]) && teamNamesMatch(fm.away, evParts[1]));
             if (foundFin) {
               p.score = `${foundFin.hGoals}:${foundFin.aGoals}`;
-              p.liveStatus = 'Finalizado';
+              p.liveStatus = 'FT';
               const status = evaluateSoccerPick(p, foundFin.home, foundFin.away, foundFin.hGoals, foundFin.aGoals);
               if (status && (p.pickStatus || 'pending') !== status) setPickStatus(t.id, idx, status);
               updatedPicks++;
