@@ -1,7 +1,8 @@
 // Netlify Function: proxy sin CORS para SportAPI (sportapi.ai) con timeout controlado
 exports.handler = async (event) => {
   const apiKey = event.queryStringParameters?.apiKey || event.headers['x-api-key'] || '';
-  const path = event.queryStringParameters?.path || 'matches?live=true';
+  const today = new Date().toISOString().slice(0, 10);
+  const path = event.queryStringParameters?.path || `fixtures/date/${today}`;
 
   if (!apiKey) {
     return {
@@ -15,12 +16,11 @@ exports.handler = async (event) => {
   const timeoutId = setTimeout(() => controller.abort(), 7000);
 
   try {
-    const url = `https://api.sportapi.ai/v1/football/${path}`;
+    const url = `https://sportapi.ai/api/${path}`;
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'x-api-key': apiKey,
+        'X-Api-Key': apiKey,
         'Accept': 'application/json'
       }
     });
