@@ -433,7 +433,7 @@
   <!-- ==================== SHARE IMAGE MODAL ==================== -->
   <div id="shareImageModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="w-full max-w-[390px] bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-      <div class="bg-[#EF4444] px-4 py-3 flex items-center justify-between text-white">
+      <div id="shareModalHeader" class="bg-[#1C1C1F] border-b border-[#26262A] px-4 py-3 flex items-center justify-between text-white transition-colors">
         <span class="font-display uppercase text-lg font-bold tracking-wider">Comparte</span>
         <div class="flex items-center gap-3">
           <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
@@ -445,7 +445,7 @@
         </div>
       </div>
       <div class="p-3 overflow-y-auto bg-[#0A0A0A] flex-grow">
-        <div id="shareCardPreview" class="bg-[#DC2626] p-3 rounded-2xl">
+        <div id="shareCardPreview" class="bg-[#1D4ED8] p-3 rounded-2xl transition-colors">
           <!-- Ticket rendered here -->
         </div>
       </div>
@@ -1636,8 +1636,18 @@
     }
     function renderShareCard() {
       const preview = document.getElementById('shareCardPreview');
+      const header = document.getElementById('shareModalHeader');
       const t = appState.tickets.find(x => x.id === sharingTicketId);
       if (!preview || !t) return;
+      const frameColor = t.status === 'won'
+        ? '#059669'
+        : t.status === 'lost'
+          ? '#DC2626'
+          : t.status === 'push'
+            ? '#1D4ED8'
+            : '#2563EB';
+      preview.style.backgroundColor = frameColor;
+      if (header) header.style.backgroundColor = frameColor;
       const hideAmt = document.getElementById('hideAmountsToggle')?.checked;
       const created = t.createdAt || t.date || 'Registro histórico';
       const totalOdd = t.combinedOdd || t.totalOdd || t.odds || null;
@@ -1683,7 +1693,8 @@
     async function downloadOrShareTicketImage() {
       const node = document.getElementById('shareCardPreview');
       if (!node || typeof html2canvas === 'undefined') return showToast('No se pudo generar la imagen', 'error');
-      const canvas = await html2canvas(node, { backgroundColor: '#DC2626', scale: 2 });
+      const bgColor = node.style.backgroundColor || '#2563EB';
+      const canvas = await html2canvas(node, { backgroundColor: bgColor, scale: 2 });
       canvas.toBlob(async blob => {
         if (!blob) return;
         const file = new File([blob], `${sharingTicketId || 'ticket'}.png`, { type: 'image/png' });
