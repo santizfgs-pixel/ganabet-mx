@@ -1093,6 +1093,10 @@
       const dFilter = document.getElementById('dateFilterSelect')?.value || 'all';
 
       const filtered = loadedMatches.filter(m => {
+        const lg = String(m.league || '');
+        const hm = String(m.home || '');
+        const aw = String(m.away || '');
+        if (/\b(corners|bookings|cards)\b/i.test(lg) || /\((corners|bookings|cards)\)/i.test(hm) || /\((corners|bookings|cards)\)/i.test(aw)) return false;
         if (lFilter !== 'all' && m.league !== lFilter) return false;
         if (dFilter !== 'all' && m.dateKey !== dFilter) return false;
         if (q && !`${m.home} ${m.away} ${m.league}`.toLowerCase().includes(q)) return false;
@@ -1199,7 +1203,7 @@
                 </div>
               </div>
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
-                <div id="standings-box-${m.id}" class="text-[11px] text-[#A1A1AA]">Tabla de posiciones bajo demanda (caché 6h en SportAPI).</div>
+                <div id="standings-box-${m.id}" class="text-[11px] text-[#A1A1AA]">Tabla de posiciones bajo demanda (Football Charts · caché 6h).</div>
                 <button type="button" onclick="loadStandingsForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold text-[#3B82F6] transition">Ver Tabla</button>
               </div>
             ` : `
