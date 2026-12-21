@@ -2334,12 +2334,12 @@
         if (apiKeys.sportapi) {
           try {
             const todayStr = new Date().toISOString().slice(0, 10);
+            const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
             const sportApiPaths = [
-              `matches?live=true`,
-              `matches?date=${todayStr}`
+              `fixtures/date/${todayStr}`,
+              `fixtures/date/${yesterdayStr}`
             ];
             for (const path of sportApiPaths) {
-              const targetUrl = `https://api.sportapi.ai/v1/football/${path}`;
               const netlifyProxy = `/.netlify/functions/sportapi?path=${encodeURIComponent(path)}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`;
               let res = null;
               const attempt = await fetch(netlifyProxy).catch(() => null);
