@@ -1998,7 +1998,26 @@
         }
 
         if (!finishedMatches.length && !allTodayMatches.length) {
-          showToast(lastApiError || 'Sin partidos finalizados ni en vivo disponibles', 'warning');
+          // Respaldo: marcar LIVE en el ticket usando la hora de inicio de cartelera
+          let markedLive = 0;
+          pending.forEach(t => {
+            t.picks.forEach(p => {
+              const evParts = String(p.event || '').split(/\s+vs\s+/i);
+              if (evParts.length < 2) return;
+              const match = loadedMatches.find(m => teamNamesMatch(m.home, evParts[0]) && teamNamesMatch(m.away, evParts[1]));
+              if (match && isMatchLive(match)) {
+                p.liveStatus = 'LIVE';
+                markedLive++;
+              }
+            });
+          });
+          if (markedLive > 0) {
+            saveState();
+            renderTickets();
+            showToast(`${markedLive} selecciones marcadas LIVE (sin marcador en API)`, 'warning');
+          } else {
+            showToast(lastApiError || 'Sin partidos finalizados ni en vivo disponibles', 'warning');
+          }
           return;
         }
 
