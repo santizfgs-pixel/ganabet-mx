@@ -451,7 +451,7 @@
     const CACHE_PREFIX = 'ganabet_cache_';
 
     let apiKeys = {
-      pinnfeed: 'ps_live_wMnBQtVg8o5xKkBS0aBXVUpPTyVcNFIS4Uggs7QxWnw',
+      pinnfeed: 'ps_live_wMnBQtVg8o5xKkBS0aBXVuPpTyVcNFIS4Uggs7QxWnw',
       apisports: 'ad5c9116292b058345b0609cea7b8da0',
       sportapi: ''
     };
@@ -774,7 +774,7 @@
         for (let i = 0; i < sportsToFetch.length; i++) {
           if (i > 0) await new Promise(r => setTimeout(r, 1100));
           const sKey = sportsToFetch[i];
-          const url = `/.netlify/functions/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=50&main=true&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
+          const url = `/.netlify/functions/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=150&offset=0&main=true&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
           const res = await fetch(url);
           if (!res.ok) {
             const errText = await res.text().catch(() => '');
