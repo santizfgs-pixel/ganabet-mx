@@ -1982,8 +1982,15 @@
               if (h) h.textContent = rem;
               if (m) m.textContent = rem;
             }
-            if (!res.ok) continue;
+            if (!res.ok) {
+              lastApiError = `API-SPORTS HTTP ${res.status}`;
+              continue;
+            }
             const data = await res.json();
+            if (data.errors && Object.keys(data.errors).length > 0) {
+              const errMsg = Object.values(data.errors)[0];
+              if (errMsg) lastApiError = `API-SPORTS: ${errMsg}`;
+            }
             (data.response || []).forEach(item => {
               const statusShort = item.fixture?.status?.short || '';
               const elapsed = item.fixture?.status?.elapsed;
@@ -2026,7 +2033,7 @@
           if (markedLive > 0) {
             saveState();
             renderTickets();
-            showToast(`${markedLive} selecciones marcadas LIVE (sin marcador en API)`, 'warning');
+            showToast(`${markedLive} LIVE · ${lastApiError || 'Sin marcadores en API'}`, 'warning');
           } else {
             showToast(lastApiError || 'Sin partidos finalizados ni en vivo disponibles', 'warning');
           }
