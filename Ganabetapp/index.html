@@ -1641,30 +1641,41 @@
       const hideAmt = document.getElementById('hideAmountsToggle')?.checked;
       const created = t.createdAt || t.date || 'Registro histórico';
       const totalOdd = t.combinedOdd || t.totalOdd || t.odds || null;
+      const picks = t.picks || [];
+      const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : (t.type || 'Single');
+      const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
+      const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
+      const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
       preview.innerHTML = `
-        <div class="bg-[#0A0A0A] rounded-xl p-3.5 text-[#FAFAFA] space-y-2.5">
-          <div class="flex items-center justify-between border-b border-[#26262A] pb-2">
-            <div>
-              <div class="font-display uppercase text-lg font-bold tracking-wider">GANABET · ${t.type || 'Ticket'}</div>
-              <div class="text-[10px] font-mono-num text-[#A1A1AA]">${t.id} · ${created}</div>
+        <div class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num">
+          <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-display uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${statusLabel}</span>
             </div>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-display uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${t.status}</span>
+            <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="text-[#FAFAFA]">${statusLabel}</strong></div>
           </div>
+
           <div class="space-y-1.5">
-            ${(t.picks || []).map(p => `
-              <div class="flex items-center justify-between gap-2 text-xs">
-                <div class="min-w-0">
-                  <div class="font-semibold truncate">${p.selection}</div>
-                  <div class="text-[10px] text-[#A1A1AA] truncate">${p.event}${p.score ? ` · ${p.score}` : ''}</div>
-                </div>
-                <span class="font-mono-num font-bold shrink-0">${formatOdd(p.odd || p.odds)}</span>
+            <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
+            ${picks.map(p => `
+              <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
+                <div class="min-w-0 flex-1 pr-1 break-words">- ${p.selection}</div>
+                <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
               </div>
             `).join('')}
           </div>
-          <div class="border-t border-[#26262A] pt-2 text-xs space-y-1 font-mono-num">
-            <div class="flex justify-between"><span class="text-[#A1A1AA]">Momio Total</span><strong>${formatOdd(totalOdd)}</strong></div>
-            <div class="flex justify-between"><span class="text-[#A1A1AA]">Apostado</span><strong>${hideAmt ? '••••' : formatMoney(t.stake)}</strong></div>
-            <div class="flex justify-between text-[#10B981]"><span>Retorno</span><strong>${hideAmt ? '••••' : formatMoney(t.potentialReturn)}</strong></div>
+
+          <div class="border-t border-[#26262A] pt-2.5 text-[11px] space-y-1">
+            <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong>${hideAmt ? '••••' : formatMoney(t.stake)}</strong></div>
+            <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong>${hideAmt ? '••••' : formatMoney(toWin)}</strong></div>
+            <div class="flex justify-between text-[#10B981]"><span>Potential Payout:</span><strong>${hideAmt ? '••••' : formatMoney(t.potentialReturn)}</strong></div>
+            ${totalOdd ? `<div class="flex justify-between text-[10px] text-[#A1A1AA] pt-0.5"><span>Total Odds:</span><span>${formatOdd(totalOdd)}</span></div>` : ''}
+          </div>
+
+          <div class="border-t border-[#26262A] pt-2 text-[10px] text-[#A1A1AA] space-y-0.5 leading-snug">
+            <div>Placed: ${created}</div>
+            ${uniqueEvents.length ? `<div class="break-words">Event: ${uniqueEvents.join(' · ')}</div>` : ''}
           </div>
         </div>
       `;
@@ -1704,19 +1715,68 @@
             : t.status === 'push'
               ? 'border-[#3B82F6]/50 text-[#3B82F6] bg-[#3B82F6]/10'
               : 'border-[#F59E0B]/50 text-[#F59E0B] bg-[#F59E0B]/10';
-        const statusLabel = t.status === 'won' ? 'GANADO' : t.status === 'lost' ? 'PERDIDO' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'CERRADO' : 'PUSH') : 'PENDIENTE';
+        const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
         const created = t.createdAt || t.date || 'Histórico';
         const totalOdd = t.combinedOdd || t.totalOdd || t.odds || null;
-        const typeLabel = t.type || ((t.picks?.length || 0) > 1 ? `Parlay (${t.picks.length})` : 'Simple');
+        const picks = t.picks || [];
+        const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : (t.type || 'Single');
+        const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
+        const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
 
         return `
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden">
           <!-- Cabecera limpia estilo recibo -->
           <div class="px-4 py-3 flex items-center justify-between border-b border-[#26262A]">
             <div>
-              <div class="font-display uppercase text-sm font-bold tracking-wider text-[#FAFAFA]">${typeLabel}</div>
-              <div class="text-[10px] font-mono-num text-[#A1A1AA]">${t.id} · ${created}</div>
+              <div class="font-mono-num text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
+              <div class="text-[11px] text-[#A1A1AA]">Status: <span class="text-[#FAFAFA] font-semibold">${statusLabel}</span></div>
             </div>
+            <span class="px-2.5 py-0.5 rounded-full border text-[10px] font-display uppercase font-bold tracking-wider ${badgeCls}">${statusLabel}</span>
+          </div>
+
+          <!-- Lista de picks limpia -->
+          <div class="px-4 pt-2.5 pb-1">
+            <div class="font-display uppercase text-xs font-bold tracking-wider text-[#FAFAFA]">${typeLabel}</div>
+          </div>
+          <div class="divide-y divide-[#26262A]/60">
+            ${picks.map((p, idx) => {
+              const ps = p.pickStatus || 'pending';
+              const pColor = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
+              const pLabel = ps === 'won' ? 'GANADA' : ps === 'lost' ? 'PERDIDA' : ps === 'push' ? 'PUSH' : 'PEND.';
+              return `
+              <div class="px-4 py-2 space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
+                    <div class="text-[10px] text-[#A1A1AA] break-words">${p.event}${p.score ? ` · <strong class="text-[#FAFAFA] font-mono-num">${p.score}</strong>` : ''}${p.liveStatus ? ` (${p.liveStatus})` : ''}</div>
+                  </div>
+                  <div class="shrink-0 text-right">
+                    <div class="font-mono-num text-xs font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
+                    <div class="text-[9px] font-display uppercase font-bold ${pColor}">${pLabel}</div>
+                  </div>
+                </div>
+                ${ticketEditMode ? `
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <input type="text" value="${p.score || ''}" placeholder="0:0" onchange="setPickScore('${t.id}', ${idx}, this.value)" class="w-16 rounded bg-[#0A0A0A] border border-[#26262A] px-2 py-0.5 text-[11px] font-mono-num text-[#FAFAFA]" />
+                  <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'won')" class="px-2 py-0.5 rounded text-[10px] font-bold ${ps === 'won' ? 'bg-[#10B981] text-black' : 'bg-[#10B981]/15 text-[#10B981]'}">G</button>
+                  <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'lost')" class="px-2 py-0.5 rounded text-[10px] font-bold ${ps === 'lost' ? 'bg-[#EF4444] text-white' : 'bg-[#EF4444]/15 text-[#EF4444]'}">P</button>
+                  <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'push')" class="px-2 py-0.5 rounded text-[10px] font-bold ${ps === 'push' ? 'bg-[#3B82F6] text-white' : 'bg-[#3B82F6]/15 text-[#3B82F6]'}">Push</button>
+                  <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'pending')" class="px-2 py-0.5 rounded text-[10px] font-bold ${ps === 'pending' ? 'bg-[#F59E0B] text-black' : 'bg-[#1C1C1F] text-[#A1A1AA]'}">Pend</button>
+                </div>` : ''}
+              </div>`;
+            }).join('')}
+          </div>
+
+          <!-- Pie tipo recibo -->
+          <div class="px-4 py-3 bg-[#0A0A0A]/60 border-t border-[#26262A] space-y-1 text-xs font-mono-num">
+            <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${formatMoney(t.stake)}</strong></div>
+            <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${formatMoney(toWin)}</strong></div>
+            <div class="flex justify-between"><span class="text-[#A1A1AA]">${t.cashoutValue !== undefined ? 'Cashed Out:' : 'Potential Payout:'}</span><strong class="text-[#10B981]">${formatMoney(t.potentialReturn)}</strong></div>
+            <div class="pt-1.5 border-t border-[#26262A]/60 text-[10px] text-[#A1A1AA] space-y-0.5">
+              <div>Placed: ${created}</div>
+              ${uniqueEvents.length ? `<div class="break-words">Event: ${uniqueEvents.join(' · ')}</div>` : ''}
+            </div>
+          </div>
             <span class="px-2.5 py-0.5 rounded-full border text-[10px] font-display uppercase font-bold tracking-wider ${badgeCls}">${statusLabel}</span>
           </div>
 
