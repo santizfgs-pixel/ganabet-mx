@@ -1,0 +1,2594 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ganabet" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Ganabet · Control de Métodos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #0A0A0A;
+      --bg-surface: #141416;
+      --bg-elevated: #1C1C1F;
+      --border-subtle: #26262A;
+      --text-primary: #FAFAFA;
+      --text-secondary: #A1A1AA;
+      --accent: #3B82F6;
+      --won: #10B981;
+      --lost: #EF4444;
+      --push: #F59E0B;
+    }
+    body {
+      font-family: 'Sora', sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+    .font-display {
+      font-family: 'Barlow Condensed', sans-serif;
+      letter-spacing: 0.02em;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0A0A0A; }
+    ::-webkit-scrollbar-thumb { background: #26262A; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3B82F6; }
+    .odd-cell {
+      background-color: #1C1C1F;
+      border: 1px solid #26262A;
+      transition: all 0.15s ease;
+    }
+    .odd-cell:hover {
+      border-color: #3B82F6;
+      background-color: #172554;
+    }
+    .odd-cell.selected {
+      background-color: #3B82F6;
+      border-color: #60A5FA;
+      color: #FAFAFA;
+    }
+    .ladder-panel {
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+    }
+    select option {
+      background-color: #141416;
+      color: #FAFAFA;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0A0A0A] text-[#FAFAFA]">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-40 bg-[#141416]/95 backdrop-blur border-b border-[#26262A]">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#3B82F6] flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-2xl font-bold leading-none tracking-wide text-[#FAFAFA]">GANABET</h1>
+          <p class="text-[10px] font-display uppercase tracking-widest text-[#A1A1AA] mt-0.5">Control de Métodos</p>
+        </div>
+      </div>
+
+      <!-- Nav Tabs -->
+      <nav class="flex items-center gap-1 bg-[#0A0A0A] p-1 rounded-xl border border-[#26262A]">
+        <button id="nav-cartelera" onclick="switchView('cartelera')" class="font-display uppercase tracking-wider text-sm font-bold px-3.5 py-1.5 rounded-lg bg-[#3B82F6] text-white transition">Cartelera</button>
+        <button id="nav-tickets" onclick="switchView('tickets')" class="font-display uppercase tracking-wider text-sm font-bold px-3.5 py-1.5 rounded-lg text-[#A1A1AA] hover:text-white transition flex items-center gap-1.5">
+          Mis Tickets
+          <span id="pendingBadge" class="hidden font-mono-num text-[10px] px-1.5 py-0.5 rounded-full bg-[#F59E0B] text-black font-bold">0</span>
+        </button>
+        <button id="nav-stats" onclick="switchView('stats')" class="font-display uppercase tracking-wider text-sm font-bold px-3.5 py-1.5 rounded-lg text-[#A1A1AA] hover:text-white transition">Estadísticas / ROI</button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Format Toggle -->
+        <div class="flex items-center bg-[#0A0A0A] border border-[#26262A] rounded-lg p-0.5">
+          <button id="fmtDecBtn" onclick="setGlobalOddsFormat('decimal')" class="font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md bg-[#3B82F6] text-white transition">DEC</button>
+          <button id="fmtAmeBtn" onclick="setGlobalOddsFormat('american')" class="font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md text-[#A1A1AA] hover:text-white transition">AME</button>
+        </div>
+
+        <!-- API Quota -->
+        <div class="hidden xl:flex items-center gap-2 bg-[#0A0A0A] border border-[#26262A] rounded-lg px-2.5 py-1.5 text-[11px] font-mono-num text-[#A1A1AA]">
+          <span>Odds API: <strong id="oddsQuotaHeader" class="text-[#FAFAFA]">--</strong></span>
+          <span class="text-[#26262A]">|</span>
+          <span>API-SPORTS: <strong id="apiSportsQuotaHeader" class="text-[#FAFAFA]">--</strong></span>
+        </div>
+
+        <!-- Bankroll -->
+        <div class="flex items-center gap-2 bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-1">
+          <div class="text-right">
+            <div class="text-[9px] font-display uppercase tracking-wider text-[#A1A1AA]">Bankroll</div>
+            <div id="bankrollDisplay" class="font-mono-num text-sm font-bold text-[#10B981]">$10,000.00</div>
+          </div>
+          <button onclick="openBankModal()" class="font-display uppercase text-xs font-bold px-2.5 py-1 rounded-lg bg-[#3B82F6] hover:bg-blue-500 text-white transition">+ Bank</button>
+        </div>
+
+        <!-- APIs Config -->
+        <button onclick="openApiModal()" class="px-2.5 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] flex items-center gap-1 transition">
+          <svg class="w-3.5 h-3.5 text-[#3B82F6]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          APIs
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN ==================== -->
+  <main class="flex-grow max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 space-y-5 pb-24">
+
+    <!-- ########## VIEW 1: CARTELERA ########## -->
+    <section id="view-cartelera" class="space-y-4">
+
+      <!-- Hero Control Panel -->
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <span class="inline-block font-display uppercase text-[11px] font-bold tracking-widest px-2.5 py-0.5 rounded-full bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30">Simulador Profesional · Dual API</span>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-[#FAFAFA]">Panel de Control Operativo</h2>
+            <p class="text-xs text-[#A1A1AA] max-w-md">Consulta cuotas reales, alterna escaleras de <strong class="text-[#FAFAFA]">Hándicap</strong> y <strong class="text-[#FAFAFA]">Totales</strong>, crea apuestas <strong class="text-[#FAFAFA]">SGP</strong> y mide tu ROI sin arriesgar capital real.</p>
+          </div>
+
+          <!-- Controls Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 lg:w-[620px]">
+            <div>
+              <label for="sportSelect" class="block font-display uppercase text-[11px] font-bold tracking-wider text-[#A1A1AA] mb-1">Deporte</label>
+              <select id="sportSelect" onchange="onSportChange()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-semibold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                <option value="all">Todos los deportes</option>
+                <option value="nba">NBA · Baloncesto</option>
+                <option value="soccer">Fútbol · Todas las ligas</option>
+                <option value="nfl">NFL · Fútbol Americano</option>
+                <option value="baseball">Béisbol · Todas las ligas</option>
+              </select>
+            </div>
+            <div>
+              <label for="sourceSelect" class="block font-display uppercase text-[11px] font-bold tracking-wider text-[#A1A1AA] mb-1">Fuente de Datos</label>
+              <select id="sourceSelect" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-semibold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                <option value="oddsapi">The Odds API</option>
+                <option value="apisports">API-SPORTS</option>
+                <option value="combine">Combinar ambas</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button id="refreshOddsBtn" onclick="fetchCartelera()" class="w-full py-2 px-3 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Actualizar cartelera</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secondary Filters -->
+        <div class="pt-3 border-t border-[#26262A] flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2 flex-grow">
+            <div class="relative w-full sm:w-64">
+              <svg class="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+              <input id="searchInput" type="text" oninput="renderMatches()" placeholder="Buscar equipo o liga en cartelera..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] pl-8 pr-3 py-1.5 text-xs text-[#FAFAFA] placeholder-[#A1A1AA] focus:outline-none focus:border-[#3B82F6]" />
+            </div>
+            <select id="leagueFilterSelect" onchange="renderMatches()" class="rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-1.5 text-xs font-semibold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+              <option value="all">Todas las ligas</option>
+            </select>
+            <select id="dateFilterSelect" onchange="renderMatches()" class="rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-1.5 text-xs font-semibold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+              <option value="all">Todas las fechas</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] font-mono-num text-[#A1A1AA]">
+            <span id="cacheStatusDot" class="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
+            <span id="cacheStatusText">Modo Demo listo</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mini KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="font-display uppercase text-xs font-bold tracking-wider text-[#A1A1AA]">Beneficio Neto</div>
+            <div id="heroNetProfit" class="font-mono-num text-xl font-bold text-[#FAFAFA] mt-0.5">$0.00</div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 flex items-center justify-center text-[#10B981] font-mono-num font-bold">$</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="font-display uppercase text-xs font-bold tracking-wider text-[#A1A1AA]">Yield %</div>
+            <div id="heroYield" class="font-mono-num text-xl font-bold text-[#FAFAFA] mt-0.5">0.00%</div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-[#3B82F6]/10 border border-[#3B82F6]/30 flex items-center justify-center text-[#3B82F6] font-mono-num font-bold">%</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl px-4 py-3 flex items-center justify-between">
+          <div>
+            <div class="font-display uppercase text-xs font-bold tracking-wider text-[#A1A1AA]">Win Rate %</div>
+            <div id="heroWinRate" class="font-mono-num text-xl font-bold text-[#FAFAFA] mt-0.5">0.00%</div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 flex items-center justify-center text-[#F59E0B] font-mono-num font-bold">✓</div>
+        </div>
+      </div>
+
+      <!-- Compact 3-Column Sportsbook Table -->
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl overflow-visible">
+        <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
+            <h3 id="activeSportHeader" class="font-display uppercase text-lg font-bold tracking-wide text-[#FAFAFA]">NBA · Baloncesto</h3>
+          </div>
+          <div class="hidden md:grid grid-cols-3 gap-2 w-[360px] text-center font-display uppercase text-[11px] font-bold tracking-wider text-[#A1A1AA]">
+            <span>Hándicap</span>
+            <span>Totales</span>
+            <span>Ganador</span>
+          </div>
+        </div>
+        <div id="matchesList" class="divide-y divide-[#26262A]"></div>
+      </div>
+
+      <!-- Manual Pick Entry -->
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-display uppercase text-lg font-bold tracking-wide text-[#FAFAFA]">Ingreso Manual de Pick</h3>
+          <span class="text-[11px] text-[#A1A1AA]">Conversión automática <strong class="text-[#3B82F6] font-mono-num">DEC ↔ AME</strong></span>
+        </div>
+        <form onsubmit="addManualPick(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-4">
+            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Evento *</label>
+            <input id="manualEvent" type="text" required placeholder="Ej. América vs Chivas" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Liga</label>
+            <input id="manualLeague" type="text" value="Liga MX" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Selección / Mercado *</label>
+            <input id="manualSelection" type="text" required placeholder="Ej. Over 2.5 goles" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Tipo</label>
+            <select id="manualOddsType" onchange="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-2 py-2 text-xs font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+              <option value="dec">DEC</option>
+              <option value="ame">AME</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Momio *</label>
+            <div class="relative">
+              <input id="manualOddsValue" type="text" required value="1.85" oninput="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 pr-14 text-xs font-mono-num font-bold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+              <span id="manualPreviewTag" class="absolute right-2 top-2 text-[10px] font-mono-num text-[#10B981]">-118</span>
+            </div>
+          </div>
+          <div class="sm:col-span-12 flex justify-end">
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Agregar al Boleto</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ########## VIEW 2: MIS TICKETS ########## -->
+    <section id="view-tickets" class="hidden space-y-4">
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div>
+          <h2 class="font-display uppercase text-xl font-bold text-[#FAFAFA]">Mis Tickets</h2>
+          <p class="text-[11px] text-[#A1A1AA]">Vista limpia tipo recibo o modo edición de marcadores. Comparte o imprime cada ticket.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="autoSettleSoccerBtn" onclick="autoSettleSoccerTickets()" class="px-3 py-1.5 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Auto-liquidar / Actualizar en vivo</button>
+          <button id="autoSettleSportApiOnlyBtn" onclick="autoSettleSoccerTickets(true)" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#3B82F6] transition">Solo SportAPI (3)</button>
+          <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar Marcadores</button>
+          <button id="toggleAllTicketsBtn" onclick="toggleAllTickets()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Expandir todos</button>
+          <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#10B981] text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Exportar CSV</button>
+          <button onclick="resetSimulation()" class="px-3 py-1.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/40 hover:bg-[#EF4444]/20 text-xs font-display uppercase font-bold tracking-wider text-[#EF4444] transition">Reiniciar Simulación</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="setTicketFilter('all')" id="tf-all" class="px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#3B82F6] text-white transition">Todos</button>
+        <button onclick="setTicketFilter('pending')" id="tf-pending" class="px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] text-[#A1A1AA] transition">Abiertos</button>
+        <button onclick="setTicketFilter('won')" id="tf-won" class="px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] text-[#22C55E] transition">Ganados</button>
+        <button onclick="setTicketFilter('lost')" id="tf-lost" class="px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] text-[#EF4444] transition">Perdidos</button>
+        <button onclick="setTicketFilter('push')" id="tf-push" class="px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] text-[#3B82F6] transition">Push / Cerrado</button>
+      </div>
+
+      <div id="ticketsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start"></div>
+    </section>
+
+    <!-- ########## VIEW 3: STATS / ROI ########## -->
+    <section id="view-stats" class="hidden space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Total Apostado</div>
+          <div id="kpiStaked" class="font-mono-num text-xl font-bold text-[#FAFAFA] mt-1">$0.00</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Beneficio Neto</div>
+          <div id="kpiProfit" class="font-mono-num text-xl font-bold text-[#10B981] mt-1">$0.00</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Yield %</div>
+          <div id="kpiYield" class="font-mono-num text-xl font-bold text-[#3B82F6] mt-1">0.00%</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Win Rate %</div>
+          <div id="kpiWinRate" class="font-mono-num text-xl font-bold text-[#F59E0B] mt-1">0.00%</div>
+        </div>
+      </div>
+
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+        <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA] mb-3">Evolución del Bankroll</h3>
+        <div class="relative h-[300px] sm:h-[360px]">
+          <canvas id="roiChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FLOATING BOLETO PILL (BOTTOM-LEFT) ==================== -->
+  <button id="floatingBoletoPill" onclick="toggleFloatingViewer()" class="fixed bottom-5 left-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#3B82F6] hover:bg-blue-500 text-white shadow-2xl border border-blue-400/40 transition">
+    <span class="font-display uppercase text-sm font-bold tracking-wider">Boleto</span>
+    <span id="pillCount" class="font-mono-num text-xs font-bold px-1.5 py-0.5 rounded-full bg-white text-[#0A0A0A]">0</span>
+    <span id="pillOdds" class="font-mono-num text-xs font-bold text-blue-100">--</span>
+    <span class="text-blue-200">·</span>
+    <span id="pillStake" class="font-mono-num text-xs font-bold">$0.00</span>
+  </button>
+
+  <!-- ==================== FLOATING BOLETO / HISTORIAL MODAL (BOTTOM-LEFT) ==================== -->
+  <div id="floatingViewerModal" class="hidden fixed bottom-20 left-5 z-50 w-[92vw] max-w-[380px] bg-[#141416] border border-[#26262A] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">
+    <div class="bg-[#3B82F6] px-4 py-2.5 flex items-center justify-between text-white">
+      <div class="flex items-center gap-3">
+        <button id="ftab-boleto" onclick="setFloatingTab('boleto')" class="font-display uppercase text-sm font-bold tracking-wider border-b-2 border-white pb-0.5">
+          Boleto <span id="ftabCount" class="font-mono-num text-[11px] ml-0.5 px-1.5 py-0.2 rounded-full bg-white text-[#0A0A0A]">0</span>
+        </button>
+        <button id="ftab-historial" onclick="setFloatingTab('historial')" class="font-display uppercase text-sm font-bold tracking-wider text-blue-100 hover:text-white pb-0.5">
+          Historial
+        </button>
+      </div>
+      <button onclick="closeFloatingViewer()" class="text-white/80 hover:text-white text-lg font-bold leading-none px-1">—</button>
+    </div>
+    <div id="floatingBody" class="flex-grow overflow-y-auto p-3 space-y-3"></div>
+  </div>
+
+  <!-- ==================== API MODAL ==================== -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
+        <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA]">Configuración de APIs</h3>
+        <button onclick="closeApiModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">The Odds API Key</label>
+          <input id="inputOddsKey" type="text" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
+            <span>Restantes: <strong id="oddsQuotaModal" class="text-[#FAFAFA]">--</strong></span>
+            <button type="button" onclick="clearCache('oddsapi')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">API-SPORTS Key</label>
+          <input id="inputApiSportsKey" type="text" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
+            <span>Restantes: <strong id="apiSportsQuotaModal" class="text-[#FAFAFA]">--</strong></span>
+            <button type="button" onclick="clearCache('apisports')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">SportAPI Key (Liquidador Fútbol)</label>
+          <input id="inputSportApiKey" type="text" placeholder="Pega aquí tu API Key de sportapi.ai" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
+            <span>1,000 req/día gratis · Resultados en vivo</span>
+            <a href="https://sportapi.ai/es/football-api/" target="_blank" rel="noopener" class="text-[#3B82F6] hover:underline">sportapi.ai</a>
+          </div>
+        </div>
+        <button onclick="saveApiKeys()" class="w-full py-2.5 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Guardar Claves</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BANK MODAL ==================== -->
+  <div id="bankModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
+        <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA]">Bankroll Infinito</h3>
+        <button onclick="closeBankModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <input id="bankInput" type="number" min="1" step="any" value="5000" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 font-mono-num text-base font-bold text-[#FAFAFA]" />
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="updateBank('add')" class="py-2 rounded-xl bg-[#10B981] text-black font-display uppercase text-sm font-bold">+ Sumar</button>
+          <button onclick="updateBank('set')" class="py-2 rounded-xl bg-[#3B82F6] text-white font-display uppercase text-sm font-bold">Fijar Exacto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SHARE IMAGE MODAL ==================== -->
+  <div id="shareImageModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-[390px] bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="bg-[#EF4444] px-4 py-3 flex items-center justify-between text-white">
+        <span class="font-display uppercase text-lg font-bold tracking-wider">Comparte</span>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+            <span>Ocultar Cantidades</span>
+            <input id="hideAmountsToggle" type="checkbox" onchange="renderShareCard()" class="sr-only peer" />
+            <div class="w-8 h-4 bg-white/30 rounded-full relative transition peer-checked:bg-black/40 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3 after:h-3 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+          <button type="button" onclick="closeShareModal()" class="text-white hover:opacity-80 text-xl font-bold leading-none">&times;</button>
+        </div>
+      </div>
+      <div class="p-3 overflow-y-auto bg-[#0A0A0A] flex-grow">
+        <div id="shareCardPreview" class="bg-[#DC2626] p-3 rounded-2xl">
+          <!-- Ticket rendered here -->
+        </div>
+      </div>
+      <div class="p-3 bg-[#141416] border-t border-[#26262A] flex gap-2">
+        <button type="button" onclick="downloadOrShareTicketImage()" id="shareImgActionBtn" class="flex-1 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4"/></svg>
+          <span>Compartir imagen</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST ==================== -->
+  <div id="toast" class="fixed top-20 right-5 z-50 opacity-0 pointer-events-none transition-all duration-200 bg-[#141416] border border-[#26262A] rounded-xl px-4 py-2.5 shadow-2xl flex items-center gap-3 text-xs">
+    <span id="toastText" class="text-[#FAFAFA] font-medium"></span>
+    <button id="toastAction" class="hidden font-display uppercase font-bold text-[#3B82F6] hover:underline"></button>
+  </div>
+
+  <script>
+    // -------------------- CONFIG & DEMO DATA --------------------
+    const STATE_KEY = 'ganabet_control_state_v4';
+    const KEYS_STORAGE = 'ganabet_api_keys_v4';
+    const CACHE_PREFIX = 'ganabet_cache_';
+    const SPORTS_CATALOG_CACHE = 'ganabet_odds_catalog_v1';
+
+    let apiKeys = {
+      oddsapi: 'c5672d539e957061af3f1d5951538d65',
+      apisports: 'ad5c9116292b058345b0609cea7b8da0',
+      sportapi: ''
+    };
+
+    const SPORT_LABELS = {
+      all: 'Todos los deportes',
+      nba: 'NBA · Baloncesto',
+      soccer: 'Fútbol · Todas las ligas',
+      nfl: 'NFL · Fútbol Americano',
+      baseball: 'Béisbol · Todas las ligas'
+    };
+
+    const DEMO_MATCHES = {
+      nba: [
+        {
+          id: 'nba_1', league: 'NBA · Estados Unidos', date: '18/12 · 18:00', dateKey: '18/12',
+          home: 'DAL Mavericks', away: 'PHI 76ers', homeColor: '#3B82F6', awayColor: '#EF4444',
+          spread: { line: 8.5, homeOdd: 1.89, awayOdd: 1.91 },
+          total: { line: 224.5, overOdd: 1.91, underOdd: 1.89 },
+          ml: { homeOdd: 3.65, drawOdd: null, awayOdd: 1.30 }
+        },
+        {
+          id: 'nba_2', league: 'NBA · Estados Unidos', date: '18/12 · 18:30', dateKey: '18/12',
+          home: 'POR Trail Blazers', away: 'IND Pacers', homeColor: '#EF4444', awayColor: '#F59E0B',
+          spread: { line: -2.5, homeOdd: 1.93, awayOdd: 1.87 },
+          total: { line: 227.5, overOdd: 1.89, underOdd: 1.91 },
+          ml: { homeOdd: 1.74, drawOdd: null, awayOdd: 2.15 }
+        },
+        {
+          id: 'nba_3', league: 'NBA · Estados Unidos', date: '19/12 · 20:00', dateKey: '19/12',
+          home: 'ATL Hawks', away: 'DEN Nuggets', homeColor: '#EF4444', awayColor: '#3B82F6',
+          spread: { line: 4.5, homeOdd: 1.88, awayOdd: 1.93 },
+          total: { line: 234.5, overOdd: 1.91, underOdd: 1.89 },
+          ml: { homeOdd: 2.50, drawOdd: null, awayOdd: 1.56 }
+        }
+      ],
+      soccer: [
+        {
+          id: 'soc_1', league: 'Serie A · Italia', date: '18/12 · 13:45', dateKey: '18/12',
+          home: 'Inter de Milán', away: 'AC Milan', homeColor: '#3B82F6', awayColor: '#EF4444',
+          spread: { line: -0.5, homeOdd: 1.85, awayOdd: 2.00 },
+          total: { line: 2.5, overOdd: 1.80, underOdd: 2.05 },
+          ml: { homeOdd: 1.85, drawOdd: 3.60, awayOdd: 4.20 }
+        },
+        {
+          id: 'soc_2', league: 'Liga MX · México', date: '19/12 · 20:00', dateKey: '19/12',
+          home: 'América', away: 'Chivas', homeColor: '#F59E0B', awayColor: '#EF4444',
+          spread: { line: -0.5, homeOdd: 1.90, awayOdd: 1.95 },
+          total: { line: 2.5, overOdd: 1.88, underOdd: 1.95 },
+          ml: { homeOdd: 1.90, drawOdd: 3.45, awayOdd: 3.90 }
+        },
+        {
+          id: 'soc_3', league: 'UEFA Champions League', date: '19/12 · 14:00', dateKey: '19/12',
+          home: 'Bayern Munich', away: 'Werder Bremen', homeColor: '#EF4444', awayColor: '#10B981',
+          spread: { line: -1.5, homeOdd: 1.82, awayOdd: 2.02 },
+          total: { line: 3.5, overOdd: 1.71, underOdd: 2.14 },
+          ml: { homeOdd: 1.36, drawOdd: 5.50, awayOdd: 7.50 }
+        }
+      ],
+      nfl: [
+        {
+          id: 'nfl_1', league: 'NFL · Estados Unidos', date: '20/12 · 19:15', dateKey: '20/12',
+          home: 'Kansas City Chiefs', away: 'Buffalo Bills', homeColor: '#EF4444', awayColor: '#3B82F6',
+          spread: { line: -2.5, homeOdd: 1.91, awayOdd: 1.91 },
+          total: { line: 47.5, overOdd: 1.90, underOdd: 1.92 },
+          ml: { homeOdd: 1.72, drawOdd: null, awayOdd: 2.18 }
+        }
+      ],
+      baseball: [
+        {
+          id: 'mlb_1', league: 'MLB · Estados Unidos', date: '20/12 · 18:10', dateKey: '20/12',
+          home: 'LA Dodgers', away: 'NY Yankees', homeColor: '#3B82F6', awayColor: '#A1A1AA',
+          spread: { line: -1.5, homeOdd: 2.25, awayOdd: 1.68 },
+          total: { line: 8.5, overOdd: 1.88, underOdd: 1.95 },
+          ml: { homeOdd: 1.70, drawOdd: null, awayOdd: 2.20 }
+        }
+      ]
+    };
+
+    let appState = {
+      bankroll: 10000,
+      initialBankroll: 10000,
+      oddsFormat: 'decimal',
+      tickets: []
+    };
+
+    let currentSport = 'nba';
+    let loadedMatches = [];
+    let betSlip = [];
+    let betType = 'single'; // 'single' | 'parlay'
+    let stakeValue = 100;
+    let ticketFilter = 'all';
+    let openLadder = null; // { matchId, type: 'spread' | 'total' }
+    let expandedExtraMarkets = new Set();
+    let expandedTicketsSet = new Set();
+    let ticketEditMode = false; // false = Vista limpia tipo recibo (solo marcadores), true = Editar marcadores y ✓/✕
+    let floatingViewerOpen = false;
+    let floatingActiveTab = 'boleto';
+    let expandedTicketId = null;
+    let sharingTicketId = null;
+    let roiChartInstance = null;
+    let liveScoresMap = {}; // { normKey: { score, statusLabel, isLive, isFinished } }
+    // -------------------- HELPERS --------------------
+    function decimalToAmerican(dec) {
+      if (!dec || dec <= 1) return '--';
+      return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : String(Math.round(-100 / (dec - 1)));
+    }
+    function americanToDecimal(str) {
+      const val = parseFloat(String(str).trim());
+      if (isNaN(val) || val === 0) return null;
+      return val > 0 ? Number((1 + val / 100).toFixed(2)) : Number((1 + 100 / Math.abs(val)).toFixed(2));
+    }
+    function formatOdd(dec) {
+      const num = Number(dec);
+      if (!dec || isNaN(num) || num <= 1) return '--';
+      return appState.oddsFormat === 'american' ? decimalToAmerican(num) : num.toFixed(2);
+    }
+    function formatMoney(n) {
+      return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n || 0);
+    }
+    function jerseySvg(color) {
+      return `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="${color}"><path d="M16 3l5 3-2 4-2-1v12H7V9L5 10 3 6l5-3c1 1.5 2.5 2 4 2s3-.5 4-2z"/></svg>`;
+    }
+
+    function isMatchLive(m) {
+      if (!m) return false;
+      let startMs = NaN;
+      if (m.commenceTime) {
+        startMs = new Date(m.commenceTime).getTime();
+      } else if (typeof m.date === 'string') {
+        const match = m.date.match(/(\d{1,2})\/(\d{1,2})\s*[·\s]\s*(\d{1,2}):(\d{2})/);
+        if (match) {
+          const now = new Date();
+          const day = parseInt(match[1], 10);
+          const month = parseInt(match[2], 10) - 1;
+          const hour = parseInt(match[3], 10);
+          const min = parseInt(match[4], 10);
+          startMs = new Date(now.getFullYear(), month, day, hour, min, 0).getTime();
+        }
+      }
+      if (isNaN(startMs)) return false;
+      const nowMs = Date.now();
+      const durationMs = 3 * 60 * 60 * 1000; // 3 horas desde el inicio
+      return nowMs >= startMs && nowMs <= startMs + durationMs;
+    }
+
+    // -------------------- PERSISTENCE --------------------
+    function loadState() {
+      try {
+        const s = localStorage.getItem(STATE_KEY);
+        if (s) {
+          const p = JSON.parse(s);
+          appState = { ...appState, ...p, tickets: Array.isArray(p.tickets) ? p.tickets : [] };
+        }
+        const k = localStorage.getItem(KEYS_STORAGE);
+        if (k) apiKeys = { ...apiKeys, ...JSON.parse(k) };
+      } catch (e) {}
+    }
+    function saveState() {
+      try { localStorage.setItem(STATE_KEY, JSON.stringify(appState)); } catch (e) {}
+    }
+
+    // -------------------- TOAST --------------------
+    let toastTimer;
+    function showToast(msg, type = 'success', actionLabel = '', actionFn = null) {
+      const el = document.getElementById('toast');
+      const txt = document.getElementById('toastText');
+      const act = document.getElementById('toastAction');
+      txt.textContent = msg;
+      el.style.borderColor = type === 'error' ? '#EF4444' : type === 'warning' ? '#F59E0B' : '#10B981';
+      if (actionLabel && actionFn) {
+        act.textContent = actionLabel;
+        act.classList.remove('hidden');
+        act.onclick = () => { actionFn(); el.classList.add('opacity-0', 'pointer-events-none'); };
+      } else {
+        act.classList.add('hidden');
+      }
+      el.classList.remove('opacity-0', 'pointer-events-none');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0', 'pointer-events-none'), 3000);
+    }
+
+    // -------------------- NAVIGATION & UI --------------------
+    function switchView(view) {
+      ['cartelera', 'tickets', 'stats'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`nav-${v}`);
+        btn.className = v === view
+          ? 'font-display uppercase tracking-wider text-sm font-bold px-3.5 py-1.5 rounded-lg bg-[#3B82F6] text-white transition flex items-center gap-1.5'
+          : 'font-display uppercase tracking-wider text-sm font-bold px-3.5 py-1.5 rounded-lg text-[#A1A1AA] hover:text-white transition flex items-center gap-1.5';
+      });
+      if (view === 'tickets') renderTickets();
+      if (view === 'stats') renderStats();
+    }
+
+    function setGlobalOddsFormat(fmt) {
+      appState.oddsFormat = fmt;
+      saveState();
+      document.getElementById('fmtDecBtn').className = fmt === 'decimal' ? 'font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md bg-[#3B82F6] text-white transition' : 'font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md text-[#A1A1AA] hover:text-white transition';
+      document.getElementById('fmtAmeBtn').className = fmt === 'american' ? 'font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md bg-[#3B82F6] text-white transition' : 'font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-md text-[#A1A1AA] hover:text-white transition';
+      renderMatches();
+      updateBetSlipUI();
+      if (!document.getElementById('view-tickets').classList.contains('hidden')) renderTickets();
+    }
+
+    function updateBankrollUI() {
+      document.getElementById('bankrollDisplay').textContent = formatMoney(appState.bankroll);
+      const pending = appState.tickets.filter(t => t.status === 'pending').length;
+      const badge = document.getElementById('pendingBadge');
+      badge.textContent = pending;
+      badge.classList.toggle('hidden', pending === 0);
+
+      const resolved = appState.tickets.filter(t => t.status !== 'pending');
+      const staked = resolved.reduce((a, t) => a + t.stake, 0);
+      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? t.stake : 0), 0);
+      const profit = returned - staked;
+      const yld = staked > 0 ? (profit / staked) * 100 : 0;
+      const won = resolved.filter(t => t.status === 'won').length;
+      const lost = resolved.filter(t => t.status === 'lost').length;
+      const wr = (won + lost) > 0 ? (won / (won + lost)) * 100 : 0;
+
+      document.getElementById('heroNetProfit').textContent = (profit >= 0 ? '' : '-') + formatMoney(Math.abs(profit));
+      document.getElementById('heroNetProfit').className = `font-mono-num text-xl font-bold mt-0.5 ${profit > 0 ? 'text-[#10B981]' : profit < 0 ? 'text-[#EF4444]' : 'text-[#FAFAFA]'}`;
+      document.getElementById('heroYield').textContent = `${yld.toFixed(2)}%`;
+      document.getElementById('heroWinRate').textContent = `${wr.toFixed(2)}%`;
+    }
+
+    function openBankModal() { document.getElementById('bankModal').classList.remove('hidden'); }
+    function closeBankModal() { document.getElementById('bankModal').classList.add('hidden'); }
+    function updateBank(mode) {
+      const v = parseFloat(document.getElementById('bankInput').value);
+      if (isNaN(v) || v < 0) return showToast('Monto inválido', 'error');
+      if (mode === 'add') { appState.bankroll += v; appState.initialBankroll += v; }
+      else { appState.bankroll = v; }
+      saveState(); updateBankrollUI(); closeBankModal();
+      showToast('Bankroll actualizado', 'success');
+    }
+
+    function openApiModal() {
+      document.getElementById('inputOddsKey').value = apiKeys.oddsapi;
+      document.getElementById('inputApiSportsKey').value = apiKeys.apisports;
+      const saInput = document.getElementById('inputSportApiKey');
+      if (saInput) saInput.value = apiKeys.sportapi || '';
+      document.getElementById('apiModal').classList.remove('hidden');
+    }
+    function closeApiModal() { document.getElementById('apiModal').classList.add('hidden'); }
+    function saveApiKeys() {
+      apiKeys.oddsapi = document.getElementById('inputOddsKey').value.trim();
+      apiKeys.apisports = document.getElementById('inputApiSportsKey').value.trim();
+      const saInput = document.getElementById('inputSportApiKey');
+      if (saInput) apiKeys.sportapi = saInput.value.trim();
+      localStorage.setItem(KEYS_STORAGE, JSON.stringify(apiKeys));
+      closeApiModal();
+      showToast('Claves guardadas', 'success');
+    }
+    function clearCache(src) {
+      Object.keys(localStorage).forEach(k => { if (k.startsWith(CACHE_PREFIX + src) || (src === 'oddsapi' && k === SPORTS_CATALOG_CACHE)) localStorage.removeItem(k); });
+      showToast(`Caché de ${src} limpiada`, 'warning');
+    }
+
+    // -------------------- SPORT & API FETCHING --------------------
+    function readCachedMatchesForSport(sport) {
+      const exactKey = `${CACHE_PREFIX}oddsapi_${sport}`;
+      const collected = [];
+      const seenIds = new Set();
+      let latestTime = '';
+
+      const extractMatches = (parsed) => {
+        if (!parsed) return [];
+        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed.matches)) return parsed.matches;
+        if (Array.isArray(parsed.data)) return parsed.data;
+        if (Array.isArray(parsed.events)) return parsed.events;
+        return [];
+      };
+
+      const isValidMatch = (m) => m && typeof m === 'object' && m.home && m.away && m.league;
+
+      const addUnique = (list, time) => {
+        let added = 0;
+        list.forEach(m => {
+          if (!isValidMatch(m)) return;
+          // Separar estrictamente por deporte según el nombre de la liga (excepto si se elige "all")
+          if (sport !== 'all') {
+            const lName = String(m.league || '').toLowerCase();
+            const isBasket = lName.includes('nba') || lName.includes('basket') || lName.includes('euroleague') || (lName.includes('ncaa') && lName.includes('bask'));
+            const isNfl = lName.includes('nfl') || lName.includes('american') || lName.includes('ncaaf');
+            const isBaseball = lName.includes('mlb') || lName.includes('baseball') || lName.includes('béisbol');
+            if (sport === 'soccer' && (isBasket || isNfl || isBaseball)) return;
+            if (sport === 'nba' && !isBasket) return;
+            if (sport === 'nfl' && !isNfl) return;
+            if (sport === 'baseball' && !isBaseball) return;
+          }
+          // Normalizar estructura de momios si proviene de caché antigua para evitar NaN
+          if (!m.spread || typeof m.spread !== 'object') {
+            m.spread = { line: -0.5, homeOdd: 1.91, awayOdd: 1.91 };
+          } else {
+            m.spread.line = (m.spread.line !== undefined && !isNaN(Number(m.spread.line))) ? Number(m.spread.line) : -0.5;
+            m.spread.homeOdd = Number(m.spread.homeOdd ?? m.spread.home ?? 1.91) || 1.91;
+            m.spread.awayOdd = Number(m.spread.awayOdd ?? m.spread.away ?? 1.91) || 1.91;
+          }
+          if (!m.total || typeof m.total !== 'object') {
+            m.total = { line: 2.5, overOdd: 1.91, underOdd: 1.91 };
+          } else {
+            m.total.line = (m.total.line !== undefined && !isNaN(Number(m.total.line))) ? Number(m.total.line) : 2.5;
+            m.total.overOdd = Number(m.total.overOdd ?? m.total.over ?? 1.91) || 1.91;
+            m.total.underOdd = Number(m.total.underOdd ?? m.total.under ?? 1.91) || 1.91;
+          }
+          if (!m.ml || typeof m.ml !== 'object') {
+            const h2hArr = Array.isArray(m.h2h) ? m.h2h : null;
+            const hRaw = Number(m.homeOdd ?? m.odds?.home ?? m.odds?.homeOdd ?? m.h2h?.home ?? h2hArr?.[0]?.price);
+            const dRaw = Number(m.drawOdd ?? m.odds?.draw ?? m.odds?.drawOdd ?? m.h2h?.draw ?? h2hArr?.[2]?.price);
+            const aRaw = Number(m.awayOdd ?? m.odds?.away ?? m.odds?.awayOdd ?? m.h2h?.away ?? h2hArr?.[1]?.price);
+            m.ml = {
+              homeOdd: (!isNaN(hRaw) && hRaw > 1) ? hRaw : 1.90,
+              drawOdd: (!isNaN(dRaw) && dRaw > 1) ? dRaw : null,
+              awayOdd: (!isNaN(aRaw) && aRaw > 1) ? aRaw : 2.00
+            };
+          } else {
+            const hVal = Number(m.ml.homeOdd ?? m.ml.home ?? m.ml.homePrice ?? m.ml.price ?? m.odds?.home ?? m.homeOdd);
+            const dVal = Number(m.ml.drawOdd ?? m.ml.draw ?? m.ml.drawPrice ?? m.odds?.draw ?? m.drawOdd);
+            const aVal = Number(m.ml.awayOdd ?? m.ml.away ?? m.ml.awayPrice ?? m.odds?.away ?? m.awayOdd);
+            m.ml.homeOdd = (!isNaN(hVal) && hVal > 1) ? hVal : 1.90;
+            m.ml.drawOdd = (!isNaN(dVal) && dVal > 1) ? dVal : (m.ml.drawOdd ?? null);
+            m.ml.awayOdd = (!isNaN(aVal) && aVal > 1) ? aVal : 2.00;
+          }
+
+          const uid = m.id || `${m.league}_${m.home}_${m.away}_${m.date || ''}`;
+          if (!seenIds.has(uid)) {
+            seenIds.add(uid);
+            collected.push(m);
+            added++;
+          }
+        });
+        if (added > 0 && time && !latestTime) latestTime = time;
+      };
+
+      const tryParse = (raw) => {
+        if (!raw) return null;
+        try {
+          const parsed = JSON.parse(raw);
+          return { list: extractMatches(parsed), time: parsed.time || parsed.updatedAt || '' };
+        } catch (e) {
+          return null;
+        }
+      };
+
+      // 1) Buscar primero en la clave exacta del deporte
+      const exactData = tryParse(localStorage.getItem(exactKey));
+      if (exactData && exactData.list.length > 0) {
+        addUnique(exactData.list, exactData.time);
+      }
+      // 2) Escaneo de cachés previas que correspondan SOLO al mismo deporte (o a "all")
+      Object.keys(localStorage).forEach(k => {
+        if (k === exactKey || k === STATE_KEY || k === KEYS_STORAGE || k === SPORTS_CATALOG_CACHE) return;
+        const lower = k.toLowerCase();
+        const looksLikeCache = lower.includes('cache') || lower.includes('odds') || lower.includes('ganabet') || lower.includes('matches');
+        if (!looksLikeCache) return;
+
+        const matchesSport =
+          lower.endsWith('_all') ||
+          lower.includes(sport) ||
+          (sport === 'soccer' && (lower.includes('futbol') || lower.includes('soccer') || lower.includes('football'))) ||
+          (sport === 'nba' && (lower.includes('nba') || lower.includes('basket'))) ||
+          (sport === 'nfl' && (lower.includes('nfl') || lower.includes('american'))) ||
+          (sport === 'baseball' && (lower.includes('baseball') || lower.includes('mlb')));
+
+        if (!matchesSport) return;
+
+        const extra = tryParse(localStorage.getItem(k));
+        if (extra && extra.list.length > 0) {
+          addUnique(extra.list, extra.time);
+        }
+      });
+
+      return { matches: collected, time: latestTime };
+    }
+
+    function onSportChange() {
+      currentSport = document.getElementById('sportSelect').value;
+      document.getElementById('activeSportHeader').textContent = SPORT_LABELS[currentSport] || currentSport;
+
+      const { matches, time } = readCachedMatchesForSport(currentSport);
+      if (matches.length > 0) {
+        loadedMatches = matches;
+        document.getElementById('cacheStatusDot').className = 'w-2 h-2 rounded-full bg-[#10B981]';
+        document.getElementById('cacheStatusText').textContent = `En caché local (${matches.length} partidos${time ? ' · ' + time : ''})`;
+      } else {
+        loadedMatches = currentSport === 'all'
+          ? Object.values(DEMO_MATCHES).flat()
+          : [...(DEMO_MATCHES[currentSport] || [])];
+        document.getElementById('cacheStatusDot').className = 'w-2 h-2 rounded-full bg-[#3B82F6]';
+        document.getElementById('cacheStatusText').textContent = 'Modo Demo listo';
+      }
+
+      // Reiniciar filtros para asegurar que se muestren todos los partidos cargados
+      document.getElementById('leagueFilterSelect').value = 'all';
+      document.getElementById('dateFilterSelect').value = 'all';
+      populateDynamicFilters();
+      renderMatches();
+    }
+
+    async function fetchCartelera() {
+      const btn = document.getElementById('refreshOddsBtn');
+      const sport = document.getElementById('sportSelect').value;
+      currentSport = sport;
+      btn.disabled = true;
+      btn.querySelector('span').textContent = 'Actualizando...';
+
+      // Conservar partidos previos en caché para fusionar si alguna liga falla o se agota la cuota
+      const prevCached = readCachedMatchesForSport(sport).matches;
+      const mergedMap = new Map();
+      prevCached.forEach(m => { if (m && m.id) mergedMap.set(m.id, m); });
+
+      try {
+        if (!apiKeys.oddsapi) throw new Error('Sin API Key');
+        const results = [];
+        const groupMap = { all: '', nba: 'basketball_', soccer: 'soccer_', nfl: 'americanfootball_', baseball: 'baseball_' };
+        const prefix = groupMap[sport] ?? 'basketball_';
+
+        let catalog = null;
+        const catCached = localStorage.getItem(SPORTS_CATALOG_CACHE);
+        if (catCached) {
+          try { catalog = JSON.parse(catCached); } catch (e) { catalog = null; }
+        }
+        if (!catalog) {
+          const r = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(apiKeys.oddsapi)}`);
+          if (r.ok) {
+            catalog = await r.json();
+            try { localStorage.setItem(SPORTS_CATALOG_CACHE, JSON.stringify(catalog)); } catch (e) {}
+            const rem = r.headers.get('x-requests-remaining');
+            if (rem) {
+              document.getElementById('oddsQuotaHeader').textContent = rem;
+              document.getElementById('oddsQuotaModal').textContent = rem;
+            }
+          }
+        }
+
+        const keys = (catalog || []).filter(s => s.active && (!prefix || s.key.startsWith(prefix))).map(s => s.key);
+        const priorityKeys = {
+          all: [
+            'soccer_mexico_ligamx', 'soccer_spain_la_liga', 'soccer_epl',
+            'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_uefa_champs_league',
+            'soccer_uefa_europa_league', 'soccer_france_ligue_one', 'soccer_turkey_super_league',
+            'soccer_saudi_arabia_pro_league', 'soccer_greece_super_league',
+            'basketball_nba', 'americanfootball_nfl', 'baseball_mlb'
+          ],
+          nba: ['basketball_nba'],
+          soccer: [
+            'soccer_mexico_ligamx', 'soccer_spain_la_liga', 'soccer_epl',
+            'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_uefa_champs_league',
+            'soccer_uefa_europa_league', 'soccer_uefa_europa_conference_league',
+            'soccer_france_ligue_one', 'soccer_netherlands_eredivisie', 'soccer_portugal_primeira_liga',
+            'soccer_turkey_super_league', 'soccer_saudi_arabia_pro_league', 'soccer_greece_super_league',
+            'soccer_belgium_first_div', 'soccer_spl', 'soccer_austria_bundesliga', 'soccer_switzerland_superleague'
+          ],
+          nfl: ['americanfootball_nfl'],
+          baseball: ['baseball_mlb']
+        };
+        const curated = priorityKeys[sport] || priorityKeys.all;
+        // Usar primero las ligas prioritarias activas; si no hay catálogo, usar la lista curada directamente
+        const activeSet = new Set(keys);
+        const matchedPriority = keys.length ? curated.filter(k => activeSet.has(k)) : curated;
+        const targetKeys = matchedPriority.length ? matchedPriority : curated;
+
+        for (const key of targetKeys) {
+          const res = await fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(apiKeys.oddsapi)}&regions=us,eu&markets=h2h,spreads,totals&oddsFormat=decimal`);
+          const rem = res.headers.get('x-requests-remaining');
+          if (rem) {
+            document.getElementById('oddsQuotaHeader').textContent = rem;
+            document.getElementById('oddsQuotaModal').textContent = rem;
+          }
+          if (!res.ok) continue;
+          const events = await res.json();
+          events.forEach(ev => {
+            const bm = ev.bookmakers?.[0];
+            if (!bm) return;
+            const h2h = bm.markets?.find(m => m.key === 'h2h');
+            const sp = bm.markets?.find(m => m.key === 'spreads');
+            const tot = bm.markets?.find(m => m.key === 'totals');
+            const d = new Date(ev.commence_time);
+            const dateKey = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            const hOut = h2h?.outcomes?.find(o => o.name === ev.home_team);
+            const aOut = h2h?.outcomes?.find(o => o.name === ev.away_team);
+            const dOut = h2h?.outcomes?.find(o => o.name === 'Draw');
+            const spH = sp?.outcomes?.find(o => o.name === ev.home_team);
+            const spA = sp?.outcomes?.find(o => o.name === ev.away_team);
+            const tO = tot?.outcomes?.find(o => o.name === 'Over');
+            const tU = tot?.outcomes?.find(o => o.name === 'Under');
+
+            const matchObj = {
+              id: ev.id,
+              league: ev.sport_title || key,
+              commenceTime: ev.commence_time,
+              date: `${dateKey} · ${timeStr}`,
+              dateKey,
+              home: ev.home_team,
+              away: ev.away_team,
+              homeColor: '#3B82F6',
+              awayColor: '#EF4444',
+              spread: { line: spH?.point ?? -1.5, homeOdd: spH?.price ?? 1.91, awayOdd: spA?.price ?? 1.91 },
+              total: { line: tO?.point ?? (sport === 'nba' ? 224.5 : 2.5), overOdd: tO?.price ?? 1.91, underOdd: tU?.price ?? 1.91 },
+              ml: { homeOdd: hOut?.price ?? 1.90, drawOdd: dOut?.price ?? null, awayOdd: aOut?.price ?? 2.00 }
+            };
+            results.push(matchObj);
+            mergedMap.set(matchObj.id, matchObj);
+          });
+        }
+
+        const finalMatches = mergedMap.size > 0 ? Array.from(mergedMap.values()) : results;
+        if (finalMatches.length) {
+          loadedMatches = finalMatches;
+          const time = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+          try {
+            localStorage.setItem(`${CACHE_PREFIX}oddsapi_${sport}`, JSON.stringify({ matches: finalMatches, time }));
+          } catch (quotaErr) {
+            showToast('Caché local llena, mostrando partidos en memoria', 'warning');
+          }
+          document.getElementById('cacheStatusDot').className = 'w-2 h-2 rounded-full bg-[#10B981]';
+          document.getElementById('cacheStatusText').textContent = `Actualizado (${finalMatches.length} partidos · ${time})`;
+          showToast(`${finalMatches.length} partidos disponibles`, 'success');
+        } else {
+          showToast('Sin eventos activos, mostrando respaldo demo', 'warning');
+        }
+      } catch (e) {
+        showToast('Usando caché / modo demo', 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'Actualizar cartelera';
+        populateDynamicFilters();
+        renderMatches();
+      }
+    }
+
+    function populateDynamicFilters() {
+      const leagueSel = document.getElementById('leagueFilterSelect');
+      const dateSel = document.getElementById('dateFilterSelect');
+      const prevLeague = leagueSel.value || 'all';
+      const prevDate = dateSel.value || 'all';
+      loadedMatches.forEach(m => {
+        if (!m.dateKey && typeof m.date === 'string' && m.date.includes('/')) {
+          m.dateKey = m.date.split(/[·\s]/)[0].trim();
+        }
+      });
+      const leagues = Array.from(new Set(loadedMatches.map(m => m.league).filter(Boolean))).sort();
+      const dates = Array.from(new Set(loadedMatches.map(m => m.dateKey).filter(d => d && d !== 'undefined'))).sort();
+      leagueSel.innerHTML = `<option value="all">Todas las ligas (${leagues.length})</option>` + leagues.map(l => `<option value="${l}">${l}</option>`).join('');
+      dateSel.innerHTML = `<option value="all">Todas las fechas</option>` + dates.map(d => `<option value="${d}">${d}</option>`).join('');
+      leagueSel.value = leagues.includes(prevLeague) ? prevLeague : 'all';
+      dateSel.value = dates.includes(prevDate) ? prevDate : 'all';
+    }
+
+    // -------------------- RENDER MATCHES & LADDERS --------------------
+    function buildSpreadLadder(line, homeOdd, awayOdd) {
+      const rows = [];
+      for (let step = -3; step <= 3; step++) {
+        const l = Number((line + step).toFixed(1));
+        const adjH = Math.max(1.12, Number((homeOdd - step * 0.14).toFixed(2)));
+        const adjA = Math.max(1.12, Number((awayOdd + step * 0.14).toFixed(2)));
+        rows.push({ line: l, homeOdd: adjH, awayOdd: adjA });
+      }
+      return rows;
+    }
+
+    function buildTotalLadder(line, overOdd, underOdd) {
+      const rows = [];
+      for (let step = -3; step <= 3; step++) {
+        const l = Number((line + step * 0.5).toFixed(1));
+        const adjO = Math.max(1.12, Number((overOdd + step * 0.10).toFixed(2)));
+        const adjU = Math.max(1.12, Number((underOdd - step * 0.10).toFixed(2)));
+        rows.push({ line: l, overOdd: adjO, underOdd: adjU });
+      }
+      return rows;
+    }
+
+    function renderMatches() {
+      const search = document.getElementById('searchInput').value.toLowerCase().trim();
+      const lf = document.getElementById('leagueFilterSelect').value;
+      const df = document.getElementById('dateFilterSelect').value;
+      const list = loadedMatches.filter(m => {
+        const okS = !search || m.home.toLowerCase().includes(search) || m.away.toLowerCase().includes(search) || m.league.toLowerCase().includes(search);
+        const okL = lf === 'all' || m.league === lf;
+        const okD = df === 'all' || m.dateKey === df;
+        return okS && okL && okD;
+      });
+
+      const container = document.getElementById('matchesList');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center text-xs text-[#A1A1AA]">No se encontraron partidos con esos filtros.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(m => {
+        const isSpOpen = openLadder && openLadder.matchId === m.id && openLadder.type === 'spread';
+        const isTotOpen = openLadder && openLadder.matchId === m.id && openLadder.type === 'total';
+        const isExtra = expandedExtraMarkets.has(m.id);
+        const liveKey = `${normTeamName(m.home)}__${normTeamName(m.away)}`;
+        const liveInfo = liveScoresMap[liveKey] || null;
+        const isLive = liveInfo ? liveInfo.isLive : isMatchLive(m);
+        const isFinished = liveInfo ? liveInfo.isFinished : false;
+        const liveBadgeText = liveInfo
+          ? (liveInfo.isFinished ? `FINALIZADO · ${liveInfo.score}` : `${liveInfo.statusLabel} · ${liveInfo.score}`)
+          : 'EN VIVO';
+        const spSign = m.spread.line > 0 ? '+' : '';
+        const oppSign = -m.spread.line > 0 ? '+' : '';
+        const lName = String(m.league || '').toLowerCase();
+        const isBasket = lName.includes('nba') || lName.includes('basket') || lName.includes('euroleague') || (lName.includes('ncaa') && lName.includes('bask'));
+        const isNfl = lName.includes('nfl') || lName.includes('american') || lName.includes('ncaaf');
+        const isBaseball = lName.includes('mlb') || lName.includes('baseball') || lName.includes('béisbol');
+        const isSoccerMatch = !isBasket && !isNfl && !isBaseball;
+        const isPicked = (mType, sel) => betSlip.some(p => p.matchId === m.id && p.marketType === mType && p.selection === sel);
+
+        return `
+          <div class="p-3.5 hover:bg-[#1C1C1F]/40 transition ${isFinished ? 'opacity-50' : ''}">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <!-- Left Info -->
+              <div class="min-w-0 flex-grow space-y-2">
+                <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                  <span class="font-display uppercase font-bold px-1.5 py-0.5 rounded bg-[#EF4444] text-white tracking-wider">SGP</span>
+                  <span class="font-display uppercase font-bold px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30">${m.league}</span>
+                  ${isFinished
+                    ? `<span class="inline-flex items-center gap-1 font-display uppercase font-bold px-2 py-0.5 rounded bg-[#3F3F46] text-[#FAFAFA] tracking-wider">${liveBadgeText}</span>`
+                    : (isLive ? `<span class="inline-flex items-center gap-1 font-display uppercase font-bold px-2 py-0.5 rounded bg-[#EF4444] text-white tracking-wider"><span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>${liveBadgeText}</span>` : '')}
+                  <span class="font-mono-num text-[#A1A1AA]">${m.date}</span>
+                  ${!isFinished ? `<button type="button" onclick="toggleExtraMarkets('${m.id}')" class="ml-auto md:ml-1 font-display uppercase font-bold px-2 py-0.5 rounded bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-[#FAFAFA] transition">
+                    ${isExtra ? 'Ocultar' : '+ Más · Crear Apuesta'}
+                  </button>` : ''}
+                </div>
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2 text-sm font-semibold text-[#FAFAFA] truncate">${jerseySvg(m.homeColor)}<span>${m.home}</span></div>
+                  <div class="flex items-center gap-2 text-sm font-semibold text-[#FAFAFA] truncate">${jerseySvg(m.awayColor)}<span>${m.away}</span></div>
+                </div>
+              </div>
+
+              <!-- Right 3-Column Odds -->
+              <div class="grid grid-cols-3 gap-2 md:w-[360px] shrink-0 relative">
+                <!-- Hándicap -->
+                <div class="space-y-1 relative">
+                  <button type="button" onclick="addPick('${m.id}','HA','${m.home} (${spSign}${m.spread.line})',${m.spread.homeOdd})" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center">
+                    <div class="text-[10px] font-mono-num text-[#A1A1AA]">${spSign}${m.spread.line}</div>
+                    <div class="text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.spread.homeOdd)}</div>
+                  </button>
+                  <button type="button" onclick="addPick('${m.id}','HA','${m.away} (${oppSign}${-m.spread.line})',${m.spread.awayOdd})" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center">
+                    <div class="text-[10px] font-mono-num text-[#A1A1AA]">${oppSign}${-m.spread.line}</div>
+                    <div class="text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.spread.awayOdd)}</div>
+                  </button>
+                  <button type="button" onclick="toggleLadder(event,'${m.id}','spread')" class="w-full py-0.5 rounded bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-[10px] text-[#A1A1AA] hover:text-white">⌄</button>
+                  ${isSpOpen ? `
+                    <div class="ladder-panel absolute top-full left-0 mt-1 w-56 max-h-60 overflow-y-auto bg-[#141416] border border-[#3B82F6]/50 rounded-xl p-1.5 z-40 grid grid-cols-2 gap-1">
+                      ${buildSpreadLadder(m.spread.line, m.spread.homeOdd, m.spread.awayOdd).map(r => `
+                        <button type="button" onclick="addPick('${m.id}','HA','${m.home} (${r.line > 0 ? '+' : ''}${r.line})',${r.homeOdd}); closeLadder();" class="odd-cell rounded-lg py-1 px-1 text-center text-[10px] font-mono-num">
+                          <div class="text-[#A1A1AA]">${r.line > 0 ? '+' : ''}${r.line}</div><div class="font-bold">${formatOdd(r.homeOdd)}</div>
+                        </button>
+                        <button type="button" onclick="addPick('${m.id}','HA','${m.away} (${-r.line > 0 ? '+' : ''}${-r.line})',${r.awayOdd}); closeLadder();" class="odd-cell rounded-lg py-1 px-1 text-center text-[10px] font-mono-num">
+                          <div class="text-[#A1A1AA]">${-r.line > 0 ? '+' : ''}${-r.line}</div><div class="font-bold">${formatOdd(r.awayOdd)}</div>
+                        </button>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Totales -->
+                <div class="space-y-1 relative">
+                  <button type="button" onclick="addPick('${m.id}','Totales','Over ${m.total.line}',${m.total.overOdd})" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center">
+                    <div class="text-[10px] font-mono-num text-[#A1A1AA]">↑ ${m.total.line}</div>
+                    <div class="text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.total.overOdd)}</div>
+                  </button>
+                  <button type="button" onclick="addPick('${m.id}','Totales','Under ${m.total.line}',${m.total.underOdd})" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center">
+                    <div class="text-[10px] font-mono-num text-[#A1A1AA]">↓ ${m.total.line}</div>
+                    <div class="text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.total.underOdd)}</div>
+                  </button>
+                  <button type="button" onclick="toggleLadder(event,'${m.id}','total')" class="w-full py-0.5 rounded bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-[10px] text-[#A1A1AA] hover:text-white">⌄</button>
+                  ${isTotOpen ? `
+                    <div class="ladder-panel absolute top-full left-1/2 -translate-x-1/2 mt-1 w-56 max-h-60 overflow-y-auto bg-[#141416] border border-[#3B82F6]/50 rounded-xl p-1.5 z-40 grid grid-cols-2 gap-1">
+                      ${buildTotalLadder(m.total.line, m.total.overOdd, m.total.underOdd).map(r => `
+                        <button type="button" onclick="addPick('${m.id}','Totales','Over ${r.line}',${r.overOdd}); closeLadder();" class="odd-cell rounded-lg py-1 px-1 text-center text-[10px] font-mono-num">
+                          <div class="text-[#A1A1AA]">↑ ${r.line}</div><div class="font-bold">${formatOdd(r.overOdd)}</div>
+                        </button>
+                        <button type="button" onclick="addPick('${m.id}','Totales','Under ${r.line}',${r.underOdd}); closeLadder();" class="odd-cell rounded-lg py-1 px-1 text-center text-[10px] font-mono-num">
+                          <div class="text-[#A1A1AA]">↓ ${r.line}</div><div class="font-bold">${formatOdd(r.underOdd)}</div>
+                        </button>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Ganador ML -->
+                <div class="flex flex-col justify-between gap-1">
+                  <button type="button" onclick="addPick('${m.id}','ML','${m.home} (ML)',${m.ml.homeOdd})" class="odd-cell flex-1 rounded-lg py-2 px-1 text-center text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.ml.homeOdd)}</button>
+                  <button type="button" onclick="addPick('${m.id}','ML','${m.away} (ML)',${m.ml.awayOdd})" class="odd-cell flex-1 rounded-lg py-2 px-1 text-center text-xs font-mono-num font-bold text-[#FAFAFA]">${formatOdd(m.ml.awayOdd)}</button>
+                </div>
+              </div>
+            </div>
+
+            ${isExtra ? `
+              <div class="mt-3 pt-3 border-t border-[#26262A] bg-[#0A0A0A] rounded-xl p-3 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-display uppercase text-xs font-bold tracking-wider text-[#3B82F6]">Crear Apuesta (SGP) · Mercados Adicionales</div>
+                  <span class="text-[10px] font-mono-num text-[#A1A1AA]">${isSoccerMatch ? 'Selecciona línea en cada lista desplegable' : 'Mercados para ' + m.league}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                  <!-- Resultado Final (ML) -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">Resultado Final (ML)</div>
+                    <div class="grid ${m.ml.drawOdd ? 'grid-cols-3' : 'grid-cols-2'} gap-1">
+                      <button type="button" onclick="addPick('${m.id}','ML','${m.home} (ML)',${m.ml.homeOdd})" class="odd-cell ${isPicked('ML', m.home + ' (ML)') ? 'selected' : ''} rounded-lg py-1.5 px-1 font-mono-num font-bold text-[11px] truncate" title="${m.home}">1 · ${formatOdd(m.ml.homeOdd)}</button>
+                      ${m.ml.drawOdd ? `<button type="button" onclick="addPick('${m.id}','ML','Empate (ML)',${m.ml.drawOdd})" class="odd-cell ${isPicked('ML', 'Empate (ML)') ? 'selected' : ''} rounded-lg py-1.5 px-1 font-mono-num font-bold text-[11px]">X · ${formatOdd(m.ml.drawOdd)}</button>` : ''}
+                      <button type="button" onclick="addPick('${m.id}','ML','${m.away} (ML)',${m.ml.awayOdd})" class="odd-cell ${isPicked('ML', m.away + ' (ML)') ? 'selected' : ''} rounded-lg py-1.5 px-1 font-mono-num font-bold text-[11px] truncate" title="${m.away}">2 · ${formatOdd(m.ml.awayOdd)}</button>
+                    </div>
+                  </div>
+                  ${isSoccerMatch ? `
+                  <!-- Doble Oportunidad -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">Doble Oportunidad (DO)</div>
+                    <div class="grid grid-cols-3 gap-1">
+                      <button type="button" onclick="addPick('${m.id}','DO','1X (${m.home} o Empate)',1.32)" class="odd-cell ${isPicked('DO', '1X (' + m.home + ' o Empate)') ? 'selected' : ''} rounded-lg py-1.5 font-mono-num font-bold text-[11px]">1X ${formatOdd(1.32)}</button>
+                      <button type="button" onclick="addPick('${m.id}','DO','12 (Cualquiera)',1.25)" class="odd-cell ${isPicked('DO', '12 (Cualquiera)') ? 'selected' : ''} rounded-lg py-1.5 font-mono-num font-bold text-[11px]">12 ${formatOdd(1.25)}</button>
+                      <button type="button" onclick="addPick('${m.id}','DO','X2 (Empate o ${m.away})',1.75)" class="odd-cell ${isPicked('DO', 'X2 (Empate o ' + m.away + ')') ? 'selected' : ''} rounded-lg py-1.5 font-mono-num font-bold text-[11px]">X2 ${formatOdd(1.75)}</button>
+                    </div>
+                  </div>
+                  <!-- BTTS -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">Ambos Equipos Anotan (BTTS)</div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" onclick="addPick('${m.id}','BTTS','Ambos Anotan: Sí',1.85)" class="odd-cell ${isPicked('BTTS', 'Ambos Anotan: Sí') ? 'selected' : ''} rounded-lg py-1.5 font-mono-num font-bold">Sí ${formatOdd(1.85)}</button>
+                      <button type="button" onclick="addPick('${m.id}','BTTS','Ambos Anotan: No',1.95)" class="odd-cell ${isPicked('BTTS', 'Ambos Anotan: No') ? 'selected' : ''} rounded-lg py-1.5 font-mono-num font-bold">No ${formatOdd(1.95)}</button>
+                    </div>
+                  </div>
+                  <!-- Over/Under Goles -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">O/U Goles</span>
+                      <select id="sgp-goals-${m.id}" onchange="updateSgpLine('goals','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(l => `<option value="${l}" ${l === 2.5 ? 'selected' : ''}>${l}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-goals-over-${m.id}" onclick="addSgpPick('${m.id}','Totales','goals','Over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ 2.5 ${formatOdd(1.88)}</button>
+                      <button type="button" id="sgp-goals-under-${m.id}" onclick="addSgpPick('${m.id}','Totales','goals','Under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ 2.5 ${formatOdd(1.95)}</button>
+                    </div>
+                  </div>
+                  <!-- Over/Under Tarjetas -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">O/U Tarjetas</span>
+                      <select id="sgp-cards-${m.id}" onchange="updateSgpLine('cards','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${[2.5, 3.5, 4.5, 5.5, 6.5].map(l => `<option value="${l}" ${l === 4.5 ? 'selected' : ''}>${l}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-cards-over-${m.id}" onclick="addSgpPick('${m.id}','Tarjetas','cards','Over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ 4.5 ${formatOdd(1.90)}</button>
+                      <button type="button" id="sgp-cards-under-${m.id}" onclick="addSgpPick('${m.id}','Tarjetas','cards','Under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ 4.5 ${formatOdd(1.90)}</button>
+                    </div>
+                  </div>
+                  <!-- Over/Under Tiros de Esquina (Corners) -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">O/U Corners</span>
+                      <select id="sgp-corners-${m.id}" onchange="updateSgpLine('corners','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${[6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5].map(l => `<option value="${l}" ${l === 9.5 ? 'selected' : ''}>${l}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-corners-over-${m.id}" onclick="addSgpPick('${m.id}','Corners','corners','Over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ 9.5 ${formatOdd(1.90)}</button>
+                      <button type="button" id="sgp-corners-under-${m.id}" onclick="addSgpPick('${m.id}','Corners','corners','Under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ 9.5 ${formatOdd(1.90)}</button>
+                    </div>
+                  </div>
+                  ` : `
+                  <!-- Hándicap con lista desplegable -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">Hándicap (HA)</span>
+                      <select id="sgp-spread-${m.id}" onchange="updateAltMarketLine('spread','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${buildSpreadLadder(m.spread.line, m.spread.homeOdd, m.spread.awayOdd).map(r => `<option value="${r.line}" data-home="${r.homeOdd}" data-away="${r.awayOdd}" ${r.line === m.spread.line ? 'selected' : ''}>${r.line > 0 ? '+' : ''}${r.line}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-spread-home-${m.id}" onclick="addAltMarketPick('${m.id}','spread','home')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">${spSign}${m.spread.line} · ${formatOdd(m.spread.homeOdd)}</button>
+                      <button type="button" id="sgp-spread-away-${m.id}" onclick="addAltMarketPick('${m.id}','spread','away')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">${oppSign}${-m.spread.line} · ${formatOdd(m.spread.awayOdd)}</button>
+                    </div>
+                  </div>
+                  <!-- Total Puntos / Carreras con lista desplegable -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA]">${isBaseball ? 'Total Carreras' : 'Total Puntos'}</span>
+                      <select id="sgp-total-${m.id}" onchange="updateAltMarketLine('total','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${buildTotalLadder(m.total.line, m.total.overOdd, m.total.underOdd).map(r => `<option value="${r.line}" data-over="${r.overOdd}" data-under="${r.underOdd}" ${r.line === m.total.line ? 'selected' : ''}>${r.line}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-total-over-${m.id}" onclick="addAltMarketPick('${m.id}','total','over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ ${m.total.line} · ${formatOdd(m.total.overOdd)}</button>
+                      <button type="button" id="sgp-total-under-${m.id}" onclick="addAltMarketPick('${m.id}','total','under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ ${m.total.line} · ${formatOdd(m.total.underOdd)}</button>
+                    </div>
+                  </div>
+                  <!-- Total por Equipo (Local) -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA] truncate" title="${m.home}">Total ${m.home}</span>
+                      <select id="sgp-teamH-${m.id}" onchange="updateAltMarketLine('teamH','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${buildTotalLadder(Number((m.total.line / 2 - (m.spread.line / 2)).toFixed(1)), 1.90, 1.90).map(r => `<option value="${r.line}" data-over="${r.overOdd}" data-under="${r.underOdd}" ${r.line === Number((m.total.line / 2 - (m.spread.line / 2)).toFixed(1)) ? 'selected' : ''}>${r.line}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-teamH-over-${m.id}" onclick="addAltMarketPick('${m.id}','teamH','over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ ${Number((m.total.line / 2 - (m.spread.line / 2)).toFixed(1))} · ${formatOdd(1.90)}</button>
+                      <button type="button" id="sgp-teamH-under-${m.id}" onclick="addAltMarketPick('${m.id}','teamH','under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ ${Number((m.total.line / 2 - (m.spread.line / 2)).toFixed(1))} · ${formatOdd(1.90)}</button>
+                    </div>
+                  </div>
+                  <!-- Total por Equipo (Visitante) -->
+                  <div class="bg-[#141416] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-display uppercase text-[11px] font-bold text-[#A1A1AA] truncate" title="${m.away}">Total ${m.away}</span>
+                      <select id="sgp-teamA-${m.id}" onchange="updateAltMarketLine('teamA','${m.id}')" class="bg-[#0A0A0A] border border-[#26262A] rounded-md px-1.5 py-0.5 text-[11px] font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                        ${buildTotalLadder(Number((m.total.line / 2 + (m.spread.line / 2)).toFixed(1)), 1.90, 1.90).map(r => `<option value="${r.line}" data-over="${r.overOdd}" data-under="${r.underOdd}" ${r.line === Number((m.total.line / 2 + (m.spread.line / 2)).toFixed(1)) ? 'selected' : ''}>${r.line}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <button type="button" id="sgp-teamA-over-${m.id}" onclick="addAltMarketPick('${m.id}','teamA','over')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↑ ${Number((m.total.line / 2 + (m.spread.line / 2)).toFixed(1))} · ${formatOdd(1.90)}</button>
+                      <button type="button" id="sgp-teamA-under-${m.id}" onclick="addAltMarketPick('${m.id}','teamA','under')" class="odd-cell rounded-lg py-1.5 font-mono-num font-bold text-[11px]">↓ ${Number((m.total.line / 2 + (m.spread.line / 2)).toFixed(1))} · ${formatOdd(1.90)}</button>
+                    </div>
+                  </div>
+                  `}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    const SGP_ODDS_MAP = {
+      goals: {
+        '0.5': [1.08, 7.50], '1.5': [1.28, 3.60], '2.5': [1.88, 1.95],
+        '3.5': [2.85, 1.42], '4.5': [4.80, 1.18], '5.5': [8.20, 1.07]
+      },
+      cards: {
+        '2.5': [1.22, 4.10], '3.5': [1.50, 2.55], '4.5': [1.90, 1.90],
+        '5.5': [2.55, 1.50], '6.5': [3.60, 1.28]
+      },
+      corners: {
+        '6.5': [1.16, 4.90], '7.5': [1.30, 3.45], '8.5': [1.55, 2.40],
+        '9.5': [1.90, 1.90], '10.5': [2.35, 1.58], '11.5': [3.10, 1.36], '12.5': [4.20, 1.21]
+      }
+    };
+
+    function updateSgpLine(kind, matchId) {
+      const sel = document.getElementById(`sgp-${kind}-${matchId}`);
+      if (!sel) return;
+      const line = sel.value;
+      const [overOdd, underOdd] = SGP_ODDS_MAP[kind][line] || [1.90, 1.90];
+      const overBtn = document.getElementById(`sgp-${kind}-over-${matchId}`);
+      const underBtn = document.getElementById(`sgp-${kind}-under-${matchId}`);
+      if (overBtn) overBtn.textContent = `↑ ${line} ${formatOdd(overOdd)}`;
+      if (underBtn) underBtn.textContent = `↓ ${line} ${formatOdd(underOdd)}`;
+    }
+
+    function addSgpPick(matchId, marketType, kind, dir) {
+      const sel = document.getElementById(`sgp-${kind}-${matchId}`);
+      const line = sel ? sel.value : (kind === 'goals' ? '2.5' : kind === 'cards' ? '4.5' : '9.5');
+      const [overOdd, underOdd] = SGP_ODDS_MAP[kind][line] || [1.90, 1.90];
+      const odd = dir === 'Over' ? overOdd : underOdd;
+      const label = kind === 'goals' ? 'Goles' : kind === 'cards' ? 'Tarjetas' : 'Corners';
+      addPick(matchId, marketType, `${label} ${dir} ${line}`, odd);
+    }
+
+    function updateAltMarketLine(kind, matchId) {
+      const sel = document.getElementById(`sgp-${kind}-${matchId}`);
+      if (!sel) return;
+      const opt = sel.options[sel.selectedIndex];
+      const line = Number(opt.value);
+      if (kind === 'spread') {
+        const homeOdd = Number(opt.getAttribute('data-home')) || 1.91;
+        const awayOdd = Number(opt.getAttribute('data-away')) || 1.91;
+        const hBtn = document.getElementById(`sgp-spread-home-${matchId}`);
+        const aBtn = document.getElementById(`sgp-spread-away-${matchId}`);
+        if (hBtn) hBtn.textContent = `${line > 0 ? '+' : ''}${line} · ${formatOdd(homeOdd)}`;
+        if (aBtn) aBtn.textContent = `${-line > 0 ? '+' : ''}${-line} · ${formatOdd(awayOdd)}`;
+      } else {
+        const overOdd = Number(opt.getAttribute('data-over')) || 1.90;
+        const underOdd = Number(opt.getAttribute('data-under')) || 1.90;
+        const oBtn = document.getElementById(`sgp-${kind}-over-${matchId}`);
+        const uBtn = document.getElementById(`sgp-${kind}-under-${matchId}`);
+        if (oBtn) oBtn.textContent = `↑ ${line} · ${formatOdd(overOdd)}`;
+        if (uBtn) uBtn.textContent = `↓ ${line} · ${formatOdd(underOdd)}`;
+      }
+    }
+
+    function addAltMarketPick(matchId, kind, side) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      const sel = document.getElementById(`sgp-${kind}-${matchId}`);
+      if (!m || !sel) return;
+      const opt = sel.options[sel.selectedIndex];
+      const line = Number(opt.value);
+      if (kind === 'spread') {
+        const odd = Number(opt.getAttribute(side === 'home' ? 'data-home' : 'data-away')) || 1.91;
+        const team = side === 'home' ? m.home : m.away;
+        const val = side === 'home' ? line : -line;
+        addPick(matchId, 'HA', `${team} (${val > 0 ? '+' : ''}${val})`, odd);
+      } else if (kind === 'total') {
+        const odd = Number(opt.getAttribute(side === 'over' ? 'data-over' : 'data-under')) || 1.91;
+        addPick(matchId, 'Totales', `${side === 'over' ? 'Over' : 'Under'} ${line}`, odd);
+      } else {
+        const odd = Number(opt.getAttribute(side === 'over' ? 'data-over' : 'data-under')) || 1.90;
+        const team = kind === 'teamH' ? m.home : m.away;
+        addPick(matchId, 'Total Equipo', `${team} ${side === 'over' ? 'Over' : 'Under'} ${line}`, odd);
+      }
+    }
+
+    function toggleLadder(e, matchId, type) {
+      e.stopPropagation();
+      openLadder = (openLadder && openLadder.matchId === matchId && openLadder.type === type) ? null : { matchId, type };
+      renderMatches();
+    }
+    function closeLadder() { openLadder = null; renderMatches(); }
+    document.addEventListener('click', () => { if (openLadder) closeLadder(); });
+
+    function toggleExtraMarkets(matchId) {
+      if (expandedExtraMarkets.has(matchId)) expandedExtraMarkets.delete(matchId);
+      else expandedExtraMarkets.add(matchId);
+      renderMatches();
+    }
+
+    // -------------------- MANUAL PICK --------------------
+    function updateManualPreview() {
+      const t = document.getElementById('manualOddsType').value;
+      const v = document.getElementById('manualOddsValue').value.trim();
+      const tag = document.getElementById('manualPreviewTag');
+      if (t === 'dec') {
+        const d = parseFloat(v);
+        tag.textContent = (!isNaN(d) && d > 1) ? decimalToAmerican(d) : '--';
+      } else {
+        const d = americanToDecimal(v);
+        tag.textContent = d ? d.toFixed(2) : '--';
+      }
+    }
+    function addManualPick(e) {
+      e.preventDefault();
+      const event = document.getElementById('manualEvent').value.trim();
+      const league = document.getElementById('manualLeague').value.trim() || 'Manual';
+      const selection = document.getElementById('manualSelection').value.trim();
+      const t = document.getElementById('manualOddsType').value;
+      const raw = document.getElementById('manualOddsValue').value.trim();
+      const dec = t === 'dec' ? parseFloat(raw) : americanToDecimal(raw);
+      if (!dec || isNaN(dec) || dec <= 1) return showToast('Momio inválido', 'error');
+
+      betSlip.push({ id: 'p_' + Date.now(), matchId: 'man_' + Date.now(), league, event, marketType: 'Manual', selection, decimalOdds: Number(dec.toFixed(2)) });
+      if (betSlip.length > 1) betType = 'parlay';
+      document.getElementById('manualEvent').value = '';
+      document.getElementById('manualSelection').value = '';
+      updateBetSlipUI();
+      showToast('Pick agregado al boleto', 'success');
+    }
+
+    // -------------------- BET SLIP & FLOATING VIEWER --------------------
+    function addPick(matchId, marketType, selection, decimalOdds) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+      const liveKey = `${normTeamName(m.home)}__${normTeamName(m.away)}`;
+      if (liveScoresMap[liveKey]?.isFinished) {
+        showToast('Partido finalizado: no se permiten nuevas apuestas', 'warning');
+        return;
+      }
+      const existingIdx = betSlip.findIndex(p => p.matchId === m.id && p.marketType === marketType && p.selection === selection);
+      if (existingIdx !== -1) {
+        betSlip.splice(existingIdx, 1);
+        if (betSlip.length <= 1) betType = 'single';
+        updateBetSlipUI();
+        renderMatches();
+        showToast(`Quitado: ${selection}`, 'warning');
+        return;
+      }
+      betSlip.push({
+        id: 'p_' + Date.now() + Math.random().toString(36).slice(2, 5),
+        matchId: m.id,
+        league: m.league,
+        event: `${m.home} vs ${m.away}`,
+        matchDate: m.date || '',
+        marketType,
+        selection,
+        decimalOdds: Number(decimalOdds)
+      });
+      if (betSlip.length > 1) betType = 'parlay';
+      updateBetSlipUI();
+      renderMatches();
+      showToast(`Agregado: ${selection}`, 'success');
+    }
+
+    function updateSlipPickOdd(pickId, rawVal) {
+      const p = betSlip.find(x => x.id === pickId);
+      if (!p) return;
+      let val = parseFloat(String(rawVal).trim());
+      if (isNaN(val)) return;
+      if (appState.oddsFormat === 'american') {
+        const dec = americanToDecimal(rawVal);
+        if (!dec || dec <= 1) return;
+        p.decimalOdds = dec;
+      } else {
+        if (val <= 1) return;
+        p.decimalOdds = Number(val.toFixed(2));
+      }
+      updateBetSlipUI();
+    }
+
+    function getCombinedOdds() {
+      if (betSlip.length === 0) return 1;
+      if (betType === 'single') return betSlip[0].decimalOdds;
+      return betSlip.reduce((a, p) => a * p.decimalOdds, 1);
+    }
+
+    function updateBetSlipUI() {
+      const odds = getCombinedOdds();
+      document.getElementById('pillCount').textContent = betSlip.length;
+      document.getElementById('ftabCount').textContent = betSlip.length;
+      document.getElementById('pillOdds').textContent = betSlip.length ? formatOdd(odds) : '--';
+      document.getElementById('pillStake').textContent = formatMoney(betSlip.length ? stakeValue : 0);
+      if (floatingViewerOpen) renderFloatingBody();
+    }
+
+    function onFloatingStakeInput(val) {
+      stakeValue = parseFloat(val) || 0;
+      const comb = getCombinedOdds();
+      const ret = stakeValue * comb;
+      document.getElementById('pillStake').textContent = formatMoney(betSlip.length ? stakeValue : 0);
+      const totalEl = document.getElementById('floatingStakeTotal');
+      const returnEl = document.getElementById('floatingReturnTotal');
+      if (totalEl) totalEl.textContent = formatMoney(stakeValue);
+      if (returnEl) returnEl.textContent = formatMoney(ret);
+    }
+
+    function toggleFloatingViewer() {
+      floatingViewerOpen = !floatingViewerOpen;
+      if (floatingViewerOpen && betSlip.length > 0) {
+        floatingActiveTab = 'boleto';
+      }
+      document.getElementById('floatingViewerModal').classList.toggle('hidden', !floatingViewerOpen);
+      if (floatingViewerOpen) renderFloatingBody();
+    }
+
+    function openFloatingViewer(tab = 'boleto', ticketId = null) {
+      floatingActiveTab = tab;
+      if (ticketId) expandedTicketId = ticketId;
+      floatingViewerOpen = true;
+      document.getElementById('floatingViewerModal').classList.remove('hidden');
+      renderFloatingBody();
+    }
+
+    function closeFloatingViewer() {
+      floatingViewerOpen = false;
+      document.getElementById('floatingViewerModal').classList.add('hidden');
+    }
+
+    function setFloatingTab(tab) {
+      floatingActiveTab = tab;
+      renderFloatingBody();
+    }
+
+    function renderFloatingBody() {
+      const bTab = document.getElementById('ftab-boleto');
+      const hTab = document.getElementById('ftab-historial');
+      if (bTab && hTab) {
+        bTab.className = floatingActiveTab === 'boleto'
+          ? 'font-display uppercase text-sm font-bold tracking-wider border-b-2 border-white pb-0.5 text-white'
+          : 'font-display uppercase text-sm font-bold tracking-wider text-blue-100 hover:text-white pb-0.5';
+        hTab.className = floatingActiveTab === 'historial'
+          ? 'font-display uppercase text-sm font-bold tracking-wider border-b-2 border-white pb-0.5 text-white'
+          : 'font-display uppercase text-sm font-bold tracking-wider text-blue-100 hover:text-white pb-0.5';
+      }
+
+      const body = document.getElementById('floatingBody');
+      if (!body) return;
+
+      if (floatingActiveTab === 'boleto') {
+        if (betSlip.length === 0) {
+          body.innerHTML = `<div class="py-8 text-center text-xs text-[#A1A1AA]">Tu boleto está vacío. Selecciona momios de la cartelera.</div>`;
+          return;
+        }
+        const comb = getCombinedOdds();
+        const ret = stakeValue * comb;
+        // Agrupar selecciones por partido para mostrar SGP en todos los deportes
+        const groups = [];
+        const groupMap = new Map();
+        betSlip.forEach(p => {
+          const key = p.matchId || p.event;
+          if (!groupMap.has(key)) {
+            const g = { key, event: p.event, league: p.league, picks: [] };
+            groupMap.set(key, g);
+            groups.push(g);
+          }
+          groupMap.get(key).picks.push(p);
+        });
+
+        body.innerHTML = `
+          <div class="grid grid-cols-2 gap-1 bg-[#0A0A0A] p-1 rounded-xl border border-[#26262A]">
+            <button onclick="betType='single'; updateBetSlipUI();" class="py-1 rounded-lg text-xs font-display uppercase font-bold ${betType === 'single' ? 'bg-[#3B82F6] text-white' : 'text-[#A1A1AA]'}">Sencilla</button>
+            <button onclick="betType='parlay'; updateBetSlipUI();" class="py-1 rounded-lg text-xs font-display uppercase font-bold ${betType === 'parlay' ? 'bg-[#3B82F6] text-white' : 'text-[#A1A1AA]'}">Parlay / SGP</button>
+          </div>
+          <div class="space-y-2">
+            ${groups.map(g => {
+              const isSgp = g.picks.length >= 2;
+              if (!isSgp) {
+                const p = g.picks[0];
+                return `
+                  <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-[10px] font-display uppercase font-bold text-[#3B82F6]">${p.marketType} · ${p.league}</div>
+                      <div class="text-xs font-semibold text-[#FAFAFA] leading-snug break-words">${p.selection}</div>
+                      <div class="text-[11px] text-[#A1A1AA] leading-snug break-words">${p.event}</div>
+                      ${p.matchDate ? `<div class="text-[10px] font-mono-num text-[#71717A] mt-0.5">${p.matchDate}</div>` : ''}
+                    </div>
+                    <div class="text-right shrink-0 flex flex-col items-end justify-between gap-1">
+                      <button onclick="betSlip=betSlip.filter(x=>x.id!=='${p.id}'); updateBetSlipUI();" class="text-[#A1A1AA] hover:text-[#EF4444] text-sm leading-none">&times;</button>
+                      <input type="text" value="${formatOdd(p.decimalOdds)}" onchange="updateSlipPickOdd('${p.id}', this.value)" title="Editar momio manualmente" class="w-16 text-right bg-[#141416] border border-[#26262A] focus:border-[#3B82F6] rounded px-1.5 py-0.5 font-mono-num text-xs font-bold text-[#10B981] focus:outline-none" />
+                    </div>
+                  </div>
+                `;
+              }
+              return `
+                <div class="bg-[#0A0A0A] border border-[#EF4444]/40 rounded-xl p-2.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-display uppercase font-bold text-[10px] px-1.5 py-0.5 rounded bg-[#EF4444] text-white">SGP</span>
+                      <span class="font-mono-num text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#1C1C1F] text-[#FAFAFA]">${g.picks.length}/10</span>
+                      <span class="text-xs font-bold text-[#FAFAFA] truncate">${g.event}</span>
+                    </div>
+                    <button onclick="betSlip=betSlip.filter(x=>(x.matchId||x.event)!=='${g.key}'); updateBetSlipUI();" class="text-[#A1A1AA] hover:text-[#EF4444] text-sm leading-none">&times;</button>
+                  </div>
+                  ${g.picks[0]?.matchDate ? `<div class="text-[10px] font-mono-num text-[#71717A] -mt-1">${g.picks[0].matchDate}</div>` : ''}
+                  <div class="relative pl-4 space-y-2 before:content-[''] before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-[2px] before:bg-[#EF4444]">
+                    ${g.picks.map(p => `
+                      <div class="relative flex items-center justify-between gap-2">
+                        <span class="absolute -left-[15px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#EF4444] ring-2 ring-[#0A0A0A]"></span>
+                        <div class="min-w-0">
+                          <div class="text-[10px] font-display uppercase font-bold text-[#A1A1AA]">${p.marketType}</div>
+                          <div class="text-xs font-semibold text-[#FAFAFA] leading-snug break-words">${p.selection}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <input type="text" value="${formatOdd(p.decimalOdds)}" onchange="updateSlipPickOdd('${p.id}', this.value)" title="Editar momio manualmente" class="w-14 text-right bg-[#141416] border border-[#26262A] focus:border-[#3B82F6] rounded px-1 py-0.5 font-mono-num text-[11px] font-bold text-[#10B981] focus:outline-none" />
+                          <button onclick="betSlip=betSlip.filter(x=>x.id!=='${p.id}'); updateBetSlipUI();" class="text-[#A1A1AA] hover:text-[#EF4444] text-xs leading-none">&times;</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <button onclick="betSlip=[]; updateBetSlipUI();" class="w-full py-1.5 rounded-lg border border-[#26262A] text-[11px] font-display uppercase font-bold text-[#A1A1AA] hover:text-[#EF4444] hover:border-[#EF4444]/40">Limpiar todo</button>
+          <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-[#A1A1AA] font-display uppercase font-bold">Monto (1x)</span>
+              <input id="floatingStakeInput" type="number" min="1" step="any" value="${stakeValue}" oninput="onFloatingStakeInput(this.value)" class="w-24 text-right rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 font-mono-num font-bold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+            </div>
+            <div class="flex justify-between text-xs font-mono-num"><span class="text-[#A1A1AA]">Momios</span><span class="text-[#FAFAFA] font-bold">${formatOdd(comb)}</span></div>
+            <div class="flex justify-between text-xs font-mono-num"><span class="text-[#A1A1AA]">Apuesta total</span><span id="floatingStakeTotal" class="text-[#FAFAFA] font-bold">${formatMoney(stakeValue)}</span></div>
+            <div class="flex justify-between text-sm font-mono-num border-t border-[#26262A] pt-1.5"><span class="text-[#FAFAFA] font-bold">Ganancia Total</span><span id="floatingReturnTotal" class="text-[#10B981] font-bold">${formatMoney(ret)}</span></div>
+          </div>
+          <button onclick="placeTicket()" class="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-emerald-400 text-black font-display uppercase text-sm font-bold tracking-wider transition">Realizar apuesta</button>
+        `;
+      } else {
+        if (appState.tickets.length === 0) {
+          body.innerHTML = `<div class="py-8 text-center text-xs text-[#A1A1AA]">Aún no tienes tickets registrados.</div>`;
+          return;
+        }
+        body.innerHTML = appState.tickets.slice(0, 12).map(t => {
+          const exp = expandedTicketId === t.id;
+          const isPending = t.status === 'pending';
+          const color = t.status === 'won' ? '#22C55E' : t.status === 'lost' ? '#EF4444' : t.status === 'push' ? '#2563EB' : '#52525B';
+          const textCls = 'text-white';
+          const borderCls = t.status === 'won' ? 'border-[#22C55E]/70' : t.status === 'lost' ? 'border-[#EF4444]/80' : t.status === 'push' ? 'border-[#2563EB]/80' : 'border-[#71717A]/60';
+          const statusLabel = t.status === 'won' ? 'GANADO' : t.status === 'lost' ? 'PERDIDO' : t.status === 'push' ? 'PUSH' : 'ABIERTO';
+          return `
+            <div class="bg-[#0A0A0A] border ${borderCls} rounded-xl overflow-hidden">
+              <button onclick="expandedTicketId = expandedTicketId === '${t.id}' ? null : '${t.id}'; renderFloatingBody();" style="background:${color}" class="w-full px-3 py-1.5 flex items-center justify-between ${textCls} text-xs font-display uppercase font-bold">
+                <span>${exp ? '—' : '⌄'} ${t.type}</span>
+                <span class="flex items-center gap-1.5">${isPending ? '● ' : ''}${statusLabel}</span>
+              </button>
+              ${exp ? `
+                <div class="p-2.5 space-y-2 text-xs">
+                  ${t.picks.map((p, idx) => {
+                    const pStatus = p.pickStatus || 'pending';
+                    const pBadge = pStatus === 'won'
+                      ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#22C55E] text-white text-[10px] font-bold shrink-0">✓</span>`
+                      : pStatus === 'lost'
+                        ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#EF4444] text-white text-[10px] font-bold shrink-0">✕</span>`
+                        : pStatus === 'push'
+                          ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#52525B] text-white text-[10px] font-bold shrink-0">—</span>`
+                          : '';
+                    return `
+                      <div class="bg-[#141416] border border-[#26262A] rounded-lg p-2 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-[#FAFAFA] font-semibold truncate">${p.selection}</span>
+                            ${pBadge}
+                          </div>
+                          <span class="font-mono-num text-[#FAFAFA] font-bold shrink-0">${formatOdd(p.decimalOdds)}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-[10px] text-[#A1A1AA]">
+                          <span class="truncate">${p.event}</span>
+                          <div class="flex items-center gap-1 shrink-0">
+                            <input type="text" value="${p.score || ''}" placeholder="0:0" onchange="updatePickScore('${t.id}', ${idx}, this.value)" class="w-12 bg-[#0A0A0A] border border-[#26262A] rounded px-1 py-0.5 text-center font-mono-num text-[10px] text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+                            <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'won')" class="w-5 h-5 rounded ${pStatus === 'won' ? 'bg-[#22C55E] text-white' : 'bg-[#1C1C1F] text-[#22C55E] border border-[#26262A]'} text-[10px] font-bold" title="Marcar ganado">✓</button>
+                            <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'lost')" class="w-5 h-5 rounded ${pStatus === 'lost' ? 'bg-[#EF4444] text-white' : 'bg-[#1C1C1F] text-[#EF4444] border border-[#26262A]'} text-[10px] font-bold" title="Marcar perdido">✕</button>
+                            <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'push')" class="w-5 h-5 rounded ${pStatus === 'push' ? 'bg-[#52525B] text-white' : 'bg-[#1C1C1F] text-[#A1A1AA] border border-[#26262A]'} text-[10px] font-bold" title="Marcar anulado">—</button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                  <div class="pt-2 border-t border-[#26262A] space-y-1 text-xs font-mono-num">
+                    <div class="flex justify-between"><span class="text-[#A1A1AA]">Momios</span><span class="text-[#FAFAFA] font-bold">${formatOdd(t.decimalOdds)}</span></div>
+                    <div class="flex justify-between"><span class="text-[#A1A1AA]">Apuesta total</span><span class="text-[#FAFAFA] font-bold">${formatMoney(t.stake)}</span></div>
+                    <div class="flex justify-between font-bold"><span class="text-[#FAFAFA]">Ganancia Total</span><span class="text-[#22C55E]">${formatMoney(t.potentialReturn)}</span></div>
+                  </div>
+                  <div class="pt-2 border-t border-[#26262A] flex items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
+                    <span>${t.dateLabel} · <strong class="text-[#FAFAFA]">ID: ${t.id}</strong></span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="shareTicket('${t.id}')" class="p-1 rounded hover:bg-[#1C1C1F] text-[#A1A1AA] hover:text-[#3B82F6] transition" title="Compartir ticket">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                      </button>
+                      <button type="button" onclick="printTicket('${t.id}')" class="p-1 rounded hover:bg-[#1C1C1F] text-[#A1A1AA] hover:text-[#FAFAFA] transition" title="Imprimir ticket">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  ${t.status === 'pending' ? `
+                    <div class="grid grid-cols-3 gap-1">
+                      <button onclick="settleTicket('${t.id}','won')" class="py-1 rounded bg-[#22C55E] text-white font-display uppercase font-bold text-[11px]">Ganado</button>
+                      <button onclick="settleTicket('${t.id}','lost')" class="py-1 rounded bg-[#EF4444] text-white font-display uppercase font-bold text-[11px]">Perdido</button>
+                      <button onclick="settleTicket('${t.id}','push')" class="py-1 rounded bg-[#2563EB] text-white font-display uppercase font-bold text-[11px]">Push</button>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : `<div class="px-3 py-1.5 text-[10px] font-mono-num text-[#A1A1AA] flex justify-between"><span>${t.dateLabel} · ${t.id}</span><span class="text-[#FAFAFA]">${formatMoney(t.stake)}</span></div>`}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // -------------------- TICKETS CRUD, SHARE & PRINT --------------------
+    function placeTicket() {
+      if (betSlip.length === 0) return;
+      if (stakeValue <= 0 || stakeValue > appState.bankroll) return showToast('Stake inválido o insuficiente', 'error');
+      const picks = betType === 'single' ? [betSlip[0]] : [...betSlip];
+      const dec = Number(getCombinedOdds().toFixed(2));
+      const now = new Date();
+      const ticket = {
+        id: 'GB-' + String(Date.now()).slice(-6),
+        dateLabel: now.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ' · ' + now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+        type: betType === 'single' ? 'Sencilla' : `Parlay (${picks.length})`,
+        picks,
+        decimalOdds: dec,
+        americanOdds: decimalToAmerican(dec),
+        stake: Number(stakeValue.toFixed(2)),
+        potentialReturn: Number((stakeValue * dec).toFixed(2)),
+        status: 'pending'
+      };
+      appState.bankroll = Number((appState.bankroll - stakeValue).toFixed(2));
+      appState.tickets.unshift(ticket);
+      expandedTicketsSet.add(ticket.id);
+      betSlip = [];
+      betType = 'single';
+      saveState();
+      updateBankrollUI();
+      updateBetSlipUI();
+      renderTickets();
+      openFloatingViewer('historial', ticket.id);
+      showToast(`Ticket ${ticket.id} generado`, 'success', 'Ver ticket', () => openFloatingViewer('historial', ticket.id));
+    }
+
+    function settleTicket(id, status) {
+      const t = appState.tickets.find(x => x.id === id);
+      if (!t || t.status !== 'pending') return;
+      t.status = status;
+      if (status === 'won') appState.bankroll = Number((appState.bankroll + t.potentialReturn).toFixed(2));
+      else if (status === 'push') appState.bankroll = Number((appState.bankroll + t.stake).toFixed(2));
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      if (floatingViewerOpen) renderFloatingBody();
+      showToast(`Ticket ${id}: ${status.toUpperCase()}`, status === 'won' ? 'success' : status === 'lost' ? 'error' : 'warning');
+    }
+
+    function setPickStatus(ticketId, pickIndex, status) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t || !t.picks || !t.picks[pickIndex]) return;
+      const p = t.picks[pickIndex];
+      const oldReturn = t.potentialReturn;
+      p.pickStatus = p.pickStatus === status ? 'pending' : status;
+
+      // Recalcular momio y ganancia excluyendo los partidos anulados/push (momio = 1.00)
+      const activePicks = t.picks.filter(x => (x.pickStatus || 'pending') !== 'push');
+      const newDec = activePicks.length > 0
+        ? Number(activePicks.reduce((acc, x) => acc * Number(x.decimalOdds || 1), 1).toFixed(2))
+        : 1.00;
+      t.decimalOdds = newDec;
+      t.americanOdds = newDec > 1 ? decimalToAmerican(newDec) : '—';
+      t.potentialReturn = Number((t.stake * newDec).toFixed(2));
+
+      // Si el ticket ya estaba marcado como GANADO, ajustar la diferencia en el bankroll
+      if (t.status === 'won' && t.potentialReturn !== oldReturn) {
+        appState.bankroll = Number((appState.bankroll + (t.potentialReturn - oldReturn)).toFixed(2));
+        updateBankrollUI();
+      }
+
+      saveState();
+      renderTickets();
+      if (floatingViewerOpen) renderFloatingBody();
+    }
+
+    function updatePickScore(ticketId, pickIndex, scoreVal) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t || !t.picks || !t.picks[pickIndex]) return;
+      t.picks[pickIndex].score = String(scoreVal || '').trim();
+      saveState();
+      renderTickets();
+      if (floatingViewerOpen) renderFloatingBody();
+    }
+
+    function getCashOutOffer(t) {
+      if (!t || t.status !== 'pending') return 0;
+      if (typeof t.cashOutLiveOdd === 'number' && t.cashOutLiveOdd > 1) {
+        return Number(((t.stake * t.decimalOdds) / t.cashOutLiveOdd * 0.94).toFixed(2));
+      }
+      // Si no hay momio en vivo ingresado, mostrar valor base con margen de casa (~94%)
+      return Number((t.stake * 0.94).toFixed(2));
+    }
+
+    function updateTicketLiveOdd(ticketId, rawVal) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      const val = parseFloat(String(rawVal).trim());
+      if (isNaN(val) || val <= 1) {
+        t.cashOutLiveOdd = null;
+      } else {
+        t.cashOutLiveOdd = Number(val.toFixed(2));
+      }
+      saveState();
+      renderTickets();
+    }
+
+    function toggleCashOutLock(ticketId) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      t.cashOutLocked = !t.cashOutLocked;
+      saveState();
+      renderTickets();
+      showToast(t.cashOutLocked ? 'Cash Out suspendido / bloqueado' : 'Cash Out disponible', 'warning');
+    }
+
+    function cashOutTicket(ticketId) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t || t.status !== 'pending' || t.cashOutLocked) return;
+      const offer = getCashOutOffer(t);
+      t.status = 'push';
+      t.closedAtCashOut = true;
+      t.cashOutAmount = offer;
+      t.potentialReturn = offer;
+      appState.bankroll = Number((appState.bankroll + offer).toFixed(2));
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      if (floatingViewerOpen) renderFloatingBody();
+      showToast(`Apuesta cerrada: +${formatMoney(offer)}`, 'success');
+    }
+
+    function deleteTicket(id) {
+      const idx = appState.tickets.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      if (appState.tickets[idx].status === 'pending') {
+        appState.bankroll = Number((appState.bankroll + appState.tickets[idx].stake).toFixed(2));
+      }
+      expandedTicketsSet.delete(id);
+      appState.tickets.splice(idx, 1);
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      if (floatingViewerOpen) renderFloatingBody();
+      showToast('Ticket eliminado', 'warning');
+    }
+
+    function shareTicket(id) {
+      const t = appState.tickets.find(x => x.id === id);
+      if (!t) return;
+      sharingTicketId = id;
+      document.getElementById('hideAmountsToggle').checked = false;
+      renderShareCard();
+      document.getElementById('shareImageModal').classList.remove('hidden');
+    }
+
+    function closeShareModal() {
+      sharingTicketId = null;
+      document.getElementById('shareImageModal').classList.add('hidden');
+    }
+
+    function renderShareCard() {
+      const t = appState.tickets.find(x => x.id === sharingTicketId);
+      const container = document.getElementById('shareCardPreview');
+      if (!t || !container) return;
+      const hideAmounts = document.getElementById('hideAmountsToggle').checked;
+      const bg = t.status === 'won' ? '#22C55E' : t.status === 'lost' ? '#EF4444' : t.status === 'push' ? '#2563EB' : '#52525B';
+      const label = t.status === 'won' ? 'GANADO' : t.status === 'lost' ? 'PERDIDO' : t.status === 'push' ? 'PUSH' : 'ABIERTO';
+      const headerTitle = t.picks.length === 1 ? t.picks[0].event : t.type;
+
+      container.innerHTML = `
+        <div class="bg-[#1C1C1F] rounded-xl overflow-hidden shadow-xl text-[#FAFAFA]">
+          <div style="background:${bg}; padding: 10px 14px;" class="flex items-center justify-between text-white font-display uppercase font-bold tracking-wider text-sm leading-normal">
+            <span class="mr-2 leading-normal">${headerTitle}</span>
+            <span class="shrink-0 leading-normal">${label}</span>
+          </div>
+          <div class="p-3 space-y-2.5">
+            ${t.picks.map(p => {
+              const pStatus = p.pickStatus || 'pending';
+              const pBadge = pStatus === 'won'
+                ? `<span style="background:#22C55E" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">✓</span>`
+                : pStatus === 'lost'
+                  ? `<span style="background:#EF4444" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">✕</span>`
+                  : pStatus === 'push'
+                    ? `<span style="background:#52525B" class="inline-flex items-center justify-center w-4 h-4 rounded-full text-white text-[10px] font-bold shrink-0">—</span>`
+                    : '';
+              return `
+                <div class="bg-[#27272A] rounded-lg px-3 py-2.5 space-y-1">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[13px] font-bold text-white leading-snug break-words">${p.selection}</span>
+                      ${pBadge}
+                    </div>
+                    <span class="font-mono-num text-[13px] font-bold text-white shrink-0 leading-snug">${formatOdd(p.decimalOdds)}</span>
+                  </div>
+                  <div class="text-[11px] text-[#A1A1AA] leading-snug">[${p.marketType}] ${p.league}</div>
+                  <div class="flex items-start justify-between gap-2 text-[12px]">
+                    <span class="font-semibold text-[#FAFAFA] leading-snug break-words">${p.event}</span>
+                    <span class="font-mono-num font-bold text-white shrink-0 leading-snug">${p.score || '—'}</span>
+                  </div>
+                  ${p.matchDate ? `<div class="text-[10px] font-mono-num text-[#A1A1AA] leading-snug pt-0.5">${p.matchDate}</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+            <div class="pt-2 border-t border-[#3F3F46] space-y-1 text-xs font-mono-num leading-normal">
+              <div class="flex justify-between"><span class="text-[#A1A1AA]">Momios</span><span class="text-white font-bold">${t.decimalOdds.toFixed(2)} (${t.americanOdds})</span></div>
+              ${!hideAmounts ? `
+                <div class="flex justify-between"><span class="text-[#A1A1AA]">Apuesta total</span><span class="text-white font-bold">${formatMoney(t.stake)}</span></div>
+                <div class="flex justify-between text-sm"><span class="text-white font-bold">Ganancia Total</span><span class="text-[#22C55E] font-bold">${formatMoney(t.potentialReturn)}</span></div>
+              ` : ''}
+            </div>
+            <div class="pt-1.5 border-t border-[#3F3F46] flex items-center justify-between text-[10px] font-mono-num text-[#A1A1AA] leading-normal">
+              <span>${t.dateLabel}</span>
+              <span>ID: ${t.id}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function downloadOrShareTicketImage() {
+      const card = document.getElementById('shareCardPreview');
+      const btn = document.getElementById('shareImgActionBtn');
+      if (!card || typeof html2canvas === 'undefined') {
+        showToast('No se pudo cargar el generador de imagen', 'error');
+        return;
+      }
+      btn.disabled = true;
+      btn.querySelector('span').textContent = 'Generando...';
+      try {
+        const canvas = await html2canvas(card, { scale: 2, backgroundColor: '#DC2626', useCORS: true });
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const fileName = `ticket_${sharingTicketId || 'ganabet'}.png`;
+        const file = new File([blob], fileName, { type: 'image/png' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: `Ticket ${sharingTicketId}` });
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('Imagen descargada (lista para enviar)', 'success');
+        }
+      } catch (e) {
+        if (e && e.name !== 'AbortError') showToast('Error al generar la imagen', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'Compartir imagen';
+      }
+    }
+
+    function printTicket(id) {
+      const t = appState.tickets.find(x => x.id === id);
+      if (!t) return;
+      const statusText = t.status === 'won' ? 'GANADA' : t.status === 'lost' ? 'PERDIDA' : t.status === 'push' ? 'PUSH' : 'PENDIENTE';
+      const w = window.open('', '_blank', 'width=380,height=640');
+      if (!w) {
+        showToast('Permite las ventanas emergentes para imprimir', 'warning');
+        return;
+      }
+      w.document.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ticket ${t.id}</title>
+  <style>
+    body { font-family: 'Courier New', monospace; width: 300px; margin: 16px auto; color: #111; font-size: 12px; }
+    .center { text-align: center; }
+    .bold { font-weight: bold; }
+    .hr { border-top: 1px dashed #333; margin: 10px 0; }
+    .row { display: flex; justify-content: space-between; margin: 4px 0; }
+    .pick { margin: 8px 0; }
+    .muted { color: #555; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="center bold" style="font-size:16px;">GANABET</div>
+  <div class="center muted">Control de Métodos · Simulador</div>
+  <div class="hr"></div>
+  <div class="row"><span>ID:</span><span class="bold">${t.id}</span></div>
+  <div class="row"><span>Fecha:</span><span>${t.dateLabel}</span></div>
+  <div class="row"><span>Tipo:</span><span>${t.type}</span></div>
+  <div class="row"><span>Estado:</span><span class="bold">${statusText}</span></div>
+  <div class="hr"></div>
+  ${t.picks.map(p => `
+    <div class="pick">
+      <div class="row"><span class="bold">${p.selection}</span><span class="bold">${formatOdd(p.decimalOdds)}</span></div>
+      <div class="muted">[${p.marketType}] ${p.league}</div>
+      <div>${p.event}</div>
+    </div>
+  `).join('')}
+  <div class="hr"></div>
+  <div class="row"><span>Momios:</span><span class="bold">${t.decimalOdds.toFixed(2)} (${t.americanOdds})</span></div>
+  <div class="row"><span>Apuesta total:</span><span class="bold">${formatMoney(t.stake)}</span></div>
+  <div class="row" style="font-size:14px;"><span class="bold">Pago potencial:</span><span class="bold">${formatMoney(t.potentialReturn)}</span></div>
+  <div class="hr"></div>
+  <div class="center muted">Comprobante de simulación sin dinero real</div>
+</body>
+</html>`);
+      w.document.close();
+      w.focus();
+      setTimeout(() => { try { w.print(); } catch (e) {} }, 250);
+    }
+
+    function setTicketFilter(f) {
+      ticketFilter = f;
+      ['all', 'pending', 'won', 'lost', 'push'].forEach(k => {
+        const b = document.getElementById(`tf-${k}`);
+        b.className = k === f
+          ? 'px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#3B82F6] text-white transition'
+          : `px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] ${k === 'won' ? 'text-[#22C55E]' : k === 'lost' ? 'text-[#EF4444]' : k === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]'} transition`;
+      });
+      renderTickets();
+    }
+
+    function toggleTicketCard(id) {
+      if (expandedTicketsSet.has(id)) expandedTicketsSet.delete(id);
+      else expandedTicketsSet.add(id);
+      renderTickets();
+    }
+
+    function toggleAllTickets() {
+      const list = ticketFilter === 'all' ? appState.tickets : appState.tickets.filter(t => t.status === ticketFilter);
+      if (!list.length) return;
+      const allExp = list.every(t => expandedTicketsSet.has(t.id));
+      list.forEach(t => allExp ? expandedTicketsSet.delete(t.id) : expandedTicketsSet.add(t.id));
+      renderTickets();
+    }
+
+    function toggleTicketEditMode() {
+      ticketEditMode = !ticketEditMode;
+      const btn = document.getElementById('toggleTicketEditModeBtn');
+      if (btn) {
+        btn.textContent = ticketEditMode ? 'Vista Recibo (Limpia)' : 'Modo Editar Marcadores';
+        btn.className = ticketEditMode
+          ? 'px-3 py-1.5 rounded-xl bg-[#3B82F6] border border-[#60A5FA] text-xs font-display uppercase font-bold tracking-wider text-white transition'
+          : 'px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition';
+      }
+      renderTickets();
+    }
+
+    function renderTickets() {
+      const grid = document.getElementById('ticketsGrid');
+      const list = ticketFilter === 'all' ? appState.tickets : appState.tickets.filter(t => t.status === ticketFilter);
+      const tbtn = document.getElementById('toggleAllTicketsBtn');
+      if (tbtn) {
+        const allExp = list.length > 0 && list.every(t => expandedTicketsSet.has(t.id));
+        tbtn.textContent = allExp ? 'Minimizar todos' : 'Expandir todos';
+      }
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full bg-[#141416] border border-[#26262A] rounded-2xl p-10 text-center text-xs text-[#A1A1AA]">No hay tickets registrados en esta vista.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(t => {
+        const exp = expandedTicketsSet.has(t.id);
+        const isPending = t.status === 'pending';
+        const showControls = ticketEditMode;
+        const bg = t.status === 'won' ? '#22C55E' : t.status === 'lost' ? '#EF4444' : t.status === 'push' ? '#2563EB' : '#52525B';
+        const textCls = 'text-white';
+        const borderCls = t.status === 'won' ? 'border-2 border-[#22C55E]' : t.status === 'lost' ? 'border-2 border-[#EF4444]' : t.status === 'push' ? 'border-2 border-[#2563EB]' : 'border border-[#71717A]/60';
+        const label = t.status === 'won' ? 'GANADO' : t.status === 'lost' ? 'PERDIDO' : t.status === 'push' ? 'PUSH' : 'ABIERTO';
+        const headerTitle = t.picks.length === 1 ? t.picks[0].event : t.type;
+        return `
+          <article class="bg-[#141416] ${borderCls} rounded-2xl overflow-hidden shadow-lg">
+            <button type="button" onclick="toggleTicketCard('${t.id}')" style="background:${bg}" class="w-full px-4 py-2 flex items-center justify-between ${textCls} font-display uppercase font-bold tracking-wider text-sm">
+              <span class="truncate mr-2">${exp ? '—' : '⌄'} ${headerTitle}</span>
+              <span class="shrink-0">${isPending ? '● ' : ''}${label}</span>
+            </button>
+            ${!exp ? `
+              <div class="px-4 py-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#A1A1AA]">
+                <span>${t.dateLabel} · <strong class="text-[#FAFAFA]">${t.id}</strong></span>
+                <span class="text-[#FAFAFA] font-bold">${formatMoney(t.stake)}</span>
+              </div>
+            ` : `
+              <div class="p-3.5 space-y-2.5">
+                <div class="space-y-1.5">
+                  ${t.picks.map((p, idx) => {
+                    const pStatus = p.pickStatus || 'pending';
+                    const pBadge = pStatus === 'won'
+                      ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#22C55E] text-white text-[10px] font-bold shrink-0">✓</span>`
+                      : pStatus === 'lost'
+                        ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#EF4444] text-white text-[10px] font-bold shrink-0">✕</span>`
+                        : pStatus === 'push'
+                          ? `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#52525B] text-white text-[10px] font-bold shrink-0">—</span>`
+                          : '';
+                    return `
+                      <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-1">
+                        <div class="flex justify-between gap-2">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-semibold text-[#FAFAFA] truncate">${p.selection}</span>
+                            ${pBadge}
+                          </div>
+                          <span class="font-mono-num text-xs font-bold text-[#FAFAFA] shrink-0">${formatOdd(p.decimalOdds)}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="min-w-0">
+                            <div class="text-[10px] text-[#A1A1AA] truncate">[${p.marketType}] ${p.league}</div>
+                            <div class="text-[11px] text-[#FAFAFA]/90 truncate font-medium">${p.event}</div>
+                            <div class="flex items-center gap-1.5 text-[10px] font-mono-num text-[#71717A]">
+                              ${p.matchDate ? `<span>${p.matchDate}</span>` : ''}
+                              ${p.liveStatus ? `<span class="text-[#EF4444] font-bold">${p.liveStatus}</span>` : ''}
+                            </div>
+                          </div>
+                          ${showControls ? `
+                            <div class="flex items-center gap-1 shrink-0">
+                              <input type="text" value="${p.score || ''}" placeholder="0:0" onchange="updatePickScore('${t.id}', ${idx}, this.value)" class="w-14 bg-[#141416] border border-[#26262A] rounded-md px-1.5 py-1 text-center font-mono-num text-[11px] text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" title="Marcador / resultado" />
+                              <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'won')" class="w-6 h-6 rounded-md ${pStatus === 'won' ? 'bg-[#22C55E] text-white' : 'bg-[#141416] text-[#22C55E] border border-[#26262A] hover:border-[#22C55E]'} text-xs font-bold transition" title="Marcar partido ganado">✓</button>
+                              <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'lost')" class="w-6 h-6 rounded-md ${pStatus === 'lost' ? 'bg-[#EF4444] text-white' : 'bg-[#141416] text-[#EF4444] border border-[#26262A] hover:border-[#EF4444]'} text-xs font-bold transition" title="Marcar partido perdido">✕</button>
+                              <button type="button" onclick="setPickStatus('${t.id}', ${idx}, 'push')" class="w-6 h-6 rounded-md ${pStatus === 'push' ? 'bg-[#52525B] text-white' : 'bg-[#141416] text-[#A1A1AA] border border-[#26262A] hover:border-[#71717A]'} text-xs font-bold transition" title="Marcar partido anulado">—</button>
+                            </div>
+                          ` : `
+                            <span class="font-mono-num text-xs font-bold text-[#FAFAFA] shrink-0">${p.score || '—'}</span>
+                          `}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+                <div class="space-y-1 text-xs font-mono-num">
+                  <div class="flex justify-between"><span class="text-[#A1A1AA]">Momios</span><span class="text-[#FAFAFA] font-bold">${t.decimalOdds.toFixed(2)} (${t.americanOdds})</span></div>
+                  <div class="flex justify-between"><span class="text-[#A1A1AA]">Apuesta total</span><span class="text-[#FAFAFA] font-bold">${formatMoney(t.stake)}</span></div>
+                  <div class="flex justify-between text-sm"><span class="text-[#FAFAFA] font-bold">Ganancia Total</span><span class="text-[#FAFAFA] font-bold">${formatMoney(t.potentialReturn)}</span></div>
+                </div>
+                <div class="pt-2.5 border-t border-[#26262A] flex flex-col gap-2">
+                  <div class="flex items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
+                    <span>${t.dateLabel} · <strong class="text-[#FAFAFA]">ID: ${t.id}</strong></span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="shareTicket('${t.id}')" class="p-1 rounded text-[#A1A1AA] hover:text-[#3B82F6] hover:bg-[#3B82F6]/10 transition" title="Compartir ticket">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                      </button>
+                      <button type="button" onclick="printTicket('${t.id}')" class="p-1 rounded text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#1C1C1F] transition" title="Imprimir ticket">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                      </button>
+                      <button type="button" onclick="deleteTicket('${t.id}')" class="px-1.5 py-0.5 rounded text-[#A1A1AA] hover:text-[#EF4444] hover:bg-[#EF4444]/10 text-xs leading-none transition" title="Eliminar ticket">Eliminar</button>
+                    </div>
+                  </div>
+                  ${t.status === 'pending' ? `
+                    ${showControls ? `
+                      <div class="flex items-center justify-between gap-2 bg-[#0A0A0A] border border-[#26262A] rounded-lg px-2.5 py-1.5 text-[11px]">
+                        <span class="text-[#A1A1AA] font-display uppercase font-bold">Momio en vivo</span>
+                        <div class="flex items-center gap-1.5">
+                          <input type="number" step="0.01" min="1.01" value="${t.cashOutLiveOdd || ''}" placeholder="${t.decimalOdds.toFixed(2)}" onchange="updateTicketLiveOdd('${t.id}', this.value)" class="w-16 text-right bg-[#141416] border border-[#26262A] focus:border-[#3B82F6] rounded px-1.5 py-0.5 font-mono-num font-bold text-[#FAFAFA] focus:outline-none" />
+                          <button type="button" onclick="toggleCashOutLock('${t.id}')" class="px-2 py-0.5 rounded ${t.cashOutLocked ? 'bg-[#EF4444] text-white' : 'bg-[#1C1C1F] text-[#A1A1AA] border border-[#26262A]'} font-display uppercase text-[10px] font-bold" title="Bloquear o desbloquear Cash Out">${t.cashOutLocked ? 'Bloqueado' : 'Activo'}</button>
+                        </div>
+                      </div>
+                    ` : ''}
+                    ${t.cashOutLocked ? `
+                      <button type="button" disabled class="w-full py-2 rounded-xl bg-[#27272A] text-[#71717A] font-display uppercase font-bold text-xs tracking-wider cursor-not-allowed">
+                        Cerrar apuesta · Suspendido
+                      </button>
+                    ` : (() => {
+                      const offer = getCashOutOffer(t);
+                      const isProfit = offer >= t.stake;
+                      const coClass = isProfit
+                        ? 'bg-[#10B981]/15 hover:bg-[#10B981]/25 border border-[#10B981]/50 text-[#10B981]'
+                        : 'bg-[#F59E0B]/15 hover:bg-[#F59E0B]/25 border border-[#F59E0B]/50 text-[#F59E0B]';
+                      return `
+                        <button type="button" onclick="cashOutTicket('${t.id}')" class="w-full py-2 rounded-xl ${coClass} font-display uppercase font-bold text-xs tracking-wider transition">
+                          Cerrar apuesta ${formatMoney(offer)}
+                        </button>
+                      `;
+                    })()}
+                    <div class="grid grid-cols-3 gap-1.5">
+                      <button onclick="settleTicket('${t.id}','won')" class="py-1.5 rounded-lg bg-[#22C55E] text-white font-display uppercase font-bold text-xs">Ganado</button>
+                      <button onclick="settleTicket('${t.id}','lost')" class="py-1.5 rounded-lg bg-[#EF4444] text-white font-display uppercase font-bold text-xs">Perdido</button>
+                      <button onclick="settleTicket('${t.id}','push')" class="py-1.5 rounded-lg bg-[#2563EB] text-white font-display uppercase font-bold text-xs">Push</button>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `}
+          </article>
+        `;
+      }).join('');
+    }
+
+    function exportCSV() {
+      if (!appState.tickets.length) return showToast('Sin tickets para exportar', 'warning');
+      const rows = [['ID', 'Fecha', 'Tipo', 'Momio DEC', 'Stake', 'Pago Potencial', 'Estado']];
+      appState.tickets.forEach(t => rows.push([t.id, t.dateLabel, t.type, t.decimalOdds, t.stake, t.potentialReturn, t.status]));
+      const blob = new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ganabet_tickets.csv';
+      a.click();
+    }
+
+    function resetSimulation() {
+      appState.bankroll = 10000;
+      appState.initialBankroll = 10000;
+      appState.tickets = [];
+      expandedTicketsSet.clear();
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      showToast('Simulación reiniciada', 'warning');
+    }
+
+    // -------------------- AUTO-LIQUIDADOR FÚTBOL (SportAPI -> API-SPORTS -> The Odds API) --------------------
+    function normTeamName(name) {
+      return String(name || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\b(fc|cf|sc|ac|cd|ud|sd|club|de|la|el|real|sporting|united|city)\b/g, '')
+        .replace(/[^a-z0-9]/g, '')
+        .trim();
+    }
+
+    function evaluateSoccerPick(pick, homeName, awayName, hGoals, aGoals) {
+      const mType = String(pick.marketType || '').toLowerCase();
+      const sel = String(pick.selection || '').toLowerCase();
+      const total = hGoals + aGoals;
+      const nHome = normTeamName(homeName);
+      const nAway = normTeamName(awayName);
+
+      // No auto-liquidar corners ni tarjetas si no vienen estadísticas
+      if (mType.includes('corner') || mType.includes('tarjeta') || sel.includes('corner') || sel.includes('tarjeta')) {
+        return null;
+      }
+
+      // Ambos Anotan (BTTS)
+      if (mType === 'btts' || sel.includes('ambos anotan')) {
+        const bothScored = hGoals > 0 && aGoals > 0;
+        if (sel.includes('sí') || sel.includes('si')) return bothScored ? 'won' : 'lost';
+        if (sel.includes('no')) return !bothScored ? 'won' : 'lost';
+        return null;
+      }
+
+      // Doble Oportunidad (DO)
+      if (mType === 'do' || sel.startsWith('1x') || sel.startsWith('12') || sel.startsWith('x2')) {
+        if (sel.startsWith('1x')) return hGoals >= aGoals ? 'won' : 'lost';
+        if (sel.startsWith('12')) return hGoals !== aGoals ? 'won' : 'lost';
+        if (sel.startsWith('x2')) return aGoals >= hGoals ? 'won' : 'lost';
+        return null;
+      }
+
+      // Totales (Over / Under Goles)
+      const ouMatch = sel.match(/(over|under|más de|menos de)\s*([0-9]+(?:\.[0-9]+)?)/i);
+      if (ouMatch) {
+        const dir = ouMatch[1].toLowerCase();
+        const line = parseFloat(ouMatch[2]);
+        if (total === line) return 'push';
+        if (dir === 'over' || dir === 'más de') return total > line ? 'won' : 'lost';
+        return total < line ? 'won' : 'lost';
+      }
+
+      // Hándicap Asiático (HA)
+      const haMatch = sel.match(/\(([+-]?[0-9]+(?:\.[0-9]+)?)\)/);
+      if (mType === 'ha' && haMatch) {
+        const line = parseFloat(haMatch[1]);
+        const nSel = normTeamName(sel.replace(/\(.*\)/, ''));
+        const isHomePick = nHome && (nSel.includes(nHome) || nHome.includes(nSel));
+        const isAwayPick = nAway && (nSel.includes(nAway) || nAway.includes(nSel));
+        if (!isHomePick && !isAwayPick) return null;
+        const diff = (isHomePick ? hGoals - aGoals : aGoals - hGoals) + line;
+        if (diff === 0) return 'push';
+        return diff > 0 ? 'won' : 'lost';
+      }
+
+      // Resultado Final (ML)
+      if (mType === 'ml' || sel.includes('(ml)') || sel.includes('empate')) {
+        if (sel.includes('empate') || sel === 'x') return hGoals === aGoals ? 'won' : 'lost';
+        const nSel = normTeamName(sel.replace('(ml)', ''));
+        if (nHome && (nSel.includes(nHome) || nHome.includes(nSel))) return hGoals > aGoals ? 'won' : 'lost';
+        if (nAway && (nSel.includes(nAway) || nAway.includes(nSel))) return aGoals > hGoals ? 'won' : 'lost';
+      }
+
+      return null;
+    }
+
+    async function autoSettleSoccerTickets(onlySportApi = false) {
+      const pending = appState.tickets.filter(t => t.status === 'pending');
+      if (!pending.length) {
+        showToast('No hay tickets pendientes por liquidar', 'warning');
+        return;
+      }
+
+      if (onlySportApi && !apiKeys.sportapi) {
+        openApiModal();
+        showToast('Configura tu 3.ª clave (SportAPI Key)', 'warning');
+        return;
+      }
+      if (!onlySportApi && !apiKeys.sportapi && !apiKeys.apisports && !apiKeys.oddsapi) {
+        openApiModal();
+        showToast('Configura tu clave de SportAPI, API-SPORTS o The Odds API', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById(onlySportApi ? 'autoSettleSportApiOnlyBtn' : 'autoSettleSoccerBtn');
+      const prevText = btn ? btn.textContent : (onlySportApi ? 'Solo SportAPI (3)' : 'Auto-liquidar / Actualizar en vivo');
+      if (btn) { btn.disabled = true; btn.textContent = 'Consultando...'; }
+
+      try {
+        const finishedMatches = [];
+        const allTodayMatches = [];
+        let lastApiError = '';
+
+        const ingestApiSportsList = (list) => {
+          if (!Array.isArray(list)) return;
+          list.forEach(item => {
+            const statusShort = item.fixture?.status?.short || '';
+            const elapsed = item.fixture?.status?.elapsed;
+            const hName = item.teams?.home?.name;
+            const aName = item.teams?.away?.name;
+            const hGoals = item.goals?.home;
+            const aGoals = item.goals?.away;
+            if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined) return;
+
+            const isFin = ['FT', 'AET', 'PEN'].includes(statusShort);
+            const isLiveNow = ['1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE'].includes(statusShort);
+            const statusLabel = isFin
+              ? 'Finalizado'
+              : statusShort === 'HT'
+                ? 'Medio Tiempo'
+                : (elapsed ? `Min ${elapsed}'` : 'EN VIVO');
+            const scoreStr = `${Number(hGoals)}:${Number(aGoals)}`;
+
+            const entry = {
+              home: String(hName),
+              away: String(aName),
+              hNorm: normTeamName(hName),
+              aNorm: normTeamName(aName),
+              hGoals: Number(hGoals),
+              aGoals: Number(aGoals),
+              score: scoreStr,
+              statusLabel,
+              isLive: isLiveNow,
+              isFinished: isFin
+            };
+
+            liveScoresMap[`${entry.hNorm}__${entry.aNorm}`] = entry;
+            allTodayMatches.push(entry);
+            if (isFin) finishedMatches.push(entry);
+          });
+        };
+
+        // 1) SportAPI (3.ª clave · 1,000 req/día) como principal para fútbol en vivo y finalizados
+        if (apiKeys.sportapi) {
+          try {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const sportApiPaths = [
+              `matches?live=true`,
+              `matches?date=${todayStr}`
+            ];
+            for (const path of sportApiPaths) {
+              const targetUrl = `https://api.sportapi.ai/v1/football/${path}`;
+              const netlifyProxy = `/.netlify/functions/sportapi?path=${encodeURIComponent(path)}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`;
+              const candidates = [
+                { name: 'Netlify', url: netlifyProxy, headers: {} },
+                { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, headers: { 'Authorization': `Bearer ${apiKeys.sportapi}`, 'x-api-key': apiKeys.sportapi } },
+                { name: 'CorsProxy', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, headers: { 'Authorization': `Bearer ${apiKeys.sportapi}`, 'x-api-key': apiKeys.sportapi } }
+              ];
+              let res = null;
+              for (const c of candidates) {
+                const attempt = await fetch(c.url, c.headers && Object.keys(c.headers).length ? { headers: c.headers } : undefined).catch(() => null);
+                if (attempt && attempt.ok) {
+                  res = attempt;
+                  break;
+                }
+                lastApiError = `SportAPI (${c.name}) respondió HTTP ${attempt ? attempt.status : 'CORS/Red'}`;
+              }
+              if (!res || !res.ok) continue;
+              const data = await res.json();
+              const list = Array.isArray(data) ? data : (data.matches || data.data || data.response || []);
+              list.forEach(item => {
+                const hName = item.home_team?.name || item.homeTeam?.name || item.teams?.home?.name || item.home;
+                const aName = item.away_team?.name || item.awayTeam?.name || item.teams?.away?.name || item.away;
+                const hGoals = item.score?.home ?? item.goals?.home ?? item.home_score;
+                const aGoals = item.score?.away ?? item.goals?.away ?? item.away_score;
+                if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined) return;
+                const statusRaw = String(item.status?.short || item.status || '').toUpperCase();
+                const minute = item.minute || item.status?.elapsed || item.elapsed;
+                const isFin = ['FT', 'AET', 'PEN', 'FINISHED', 'ENDED'].includes(statusRaw);
+                const isLiveNow = !isFin && (['LIVE', 'INPLAY', '1H', '2H', 'HT', 'ET', 'P'].includes(statusRaw) || Boolean(minute));
+                const statusLabel = isFin ? 'Finalizado' : statusRaw === 'HT' ? 'Medio Tiempo' : (minute ? `Min ${minute}'` : 'EN VIVO');
+                const entry = {
+                  home: String(hName),
+                  away: String(aName),
+                  hNorm: normTeamName(hName),
+                  aNorm: normTeamName(aName),
+                  hGoals: Number(hGoals),
+                  aGoals: Number(aGoals),
+                  score: `${Number(hGoals)}:${Number(aGoals)}`,
+                  statusLabel,
+                  isLive: isLiveNow,
+                  isFinished: isFin
+                };
+                liveScoresMap[`${entry.hNorm}__${entry.aNorm}`] = entry;
+                allTodayMatches.push(entry);
+                if (isFin) finishedMatches.push(entry);
+              });
+            }
+          } catch (saErr) {
+            console.warn('SportAPI no respondió (posible CORS), usando respaldo API-SPORTS...', saErr);
+            lastApiError = 'SportAPI: Error de conexión o bloqueo CORS';
+          }
+        }
+
+        // 2) API-SPORTS (respaldo directo sin CORS · 3 consultas ligeras: live=all, hoy, ayer)
+        if (!onlySportApi && apiKeys.apisports && allTodayMatches.length === 0) {
+          const todayStr = new Date().toISOString().slice(0, 10);
+          const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+          const urls = [
+            `https://v3.football.api-sports.io/fixtures?live=all`,
+            `https://v3.football.api-sports.io/fixtures?date=${todayStr}`,
+            `https://v3.football.api-sports.io/fixtures?date=${yesterdayStr}`
+          ];
+
+          for (const url of urls) {
+            const res = await fetch(url, {
+              headers: { 'x-apisports-key': apiKeys.apisports }
+            });
+            const rem = res.headers.get('x-ratelimit-requests-remaining');
+            if (rem) {
+              const h = document.getElementById('apiSportsQuotaHeader');
+              const m = document.getElementById('apiSportsQuotaModal');
+              if (h) h.textContent = rem;
+              if (m) m.textContent = rem;
+            }
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (data.errors && Object.keys(data.errors).length > 0) {
+              lastApiError = Object.values(data.errors).join(' ');
+              continue;
+            }
+            ingestApiSportsList(data.response);
+          }
+        }
+
+        // 3) Complemento con The Odds API para NBA, NFL, MLB y ligas principales de fútbol
+        if (!onlySportApi && apiKeys.oddsapi) {
+          const scoreLeagues = [
+            'basketball_nba', 'americanfootball_nfl', 'baseball_mlb',
+            'soccer_mexico_ligamx', 'soccer_spain_la_liga', 'soccer_epl',
+            'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_uefa_champs_league',
+            'soccer_uefa_europa_league', 'soccer_france_ligue_one'
+          ];
+          for (const leagueKey of scoreLeagues) {
+            const res = await fetch(`https://api.the-odds-api.com/v4/sports/${leagueKey}/scores/?daysFrom=3&apiKey=${encodeURIComponent(apiKeys.oddsapi)}`);
+            const rem = res.headers.get('x-requests-remaining');
+            if (rem) {
+              const h = document.getElementById('oddsQuotaHeader');
+              const m = document.getElementById('oddsQuotaModal');
+              if (h) h.textContent = rem;
+              if (m) m.textContent = rem;
+            }
+            if (!res.ok) continue;
+            const list = await res.json();
+            if (!Array.isArray(list)) continue;
+            list.forEach(item => {
+              if (!Array.isArray(item.scores)) return;
+              const hObj = item.scores.find(s => s.name === item.home_team);
+              const aObj = item.scores.find(s => s.name === item.away_team);
+              if (!hObj || !aObj || hObj.score === undefined || aObj.score === undefined) return;
+              const entry = {
+                home: String(item.home_team),
+                away: String(item.away_team),
+                hNorm: normTeamName(item.home_team),
+                aNorm: normTeamName(item.away_team),
+                hGoals: Number(hObj.score),
+                aGoals: Number(aObj.score),
+                score: `${Number(hObj.score)}:${Number(aObj.score)}`,
+                statusLabel: item.completed ? 'Finalizado' : 'EN VIVO',
+                isLive: !item.completed,
+                isFinished: Boolean(item.completed)
+              };
+              allTodayMatches.push(entry);
+              if (item.completed) finishedMatches.push(entry);
+            });
+          }
+        }
+
+        if (!finishedMatches.length && !allTodayMatches.length) {
+          showToast(lastApiError || 'Sin partidos finalizados ni en vivo disponibles', 'warning');
+          return;
+        }
+
+        let updatedPicks = 0;
+        pending.forEach(t => {
+          t.picks.forEach((p, idx) => {
+            const evParts = String(p.event || '').split(/\s+vs\s+/i);
+            if (evParts.length < 2) return;
+            const pHome = normTeamName(evParts[0]);
+            const pAway = normTeamName(evParts[1]);
+
+            // 1) Buscar primero en finalizados para auto-liquidar
+            const foundFin = finishedMatches.find(fm =>
+              (fm.hNorm.includes(pHome) || pHome.includes(fm.hNorm)) &&
+              (fm.aNorm.includes(pAway) || pAway.includes(fm.aNorm))
+            );
+            if (foundFin) {
+              p.score = `${foundFin.hGoals}:${foundFin.aGoals}`;
+              p.liveStatus = 'Finalizado';
+              const status = evaluateSoccerPick(p, foundFin.home, foundFin.away, foundFin.hGoals, foundFin.aGoals);
+              if (status && (p.pickStatus || 'pending') !== status) {
+                setPickStatus(t.id, idx, status);
+              }
+              updatedPicks++;
+              return;
+            }
+
+            // 2) Si sigue en juego, mostrar marcador y minuto en vivo
+            const foundLive = allTodayMatches.find(fm =>
+              fm.isLive &&
+              (fm.hNorm.includes(pHome) || pHome.includes(fm.hNorm)) &&
+              (fm.aNorm.includes(pAway) || pAway.includes(fm.aNorm))
+            );
+            if (foundLive) {
+              p.score = foundLive.score;
+              p.liveStatus = foundLive.statusLabel;
+              updatedPicks++;
+            }
+          });
+        });
+
+        saveState();
+        renderMatches();
+        renderTickets();
+        if (floatingViewerOpen) renderFloatingBody();
+        showToast(updatedPicks > 0 ? `Actualizado: ${updatedPicks} selecciones` : 'Sin coincidencias de partidos en los resultados', updatedPicks > 0 ? 'success' : 'warning');
+      } catch (e) {
+        console.error(e);
+        showToast('Error al consultar marcadores en vivo', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+      }
+    }
+
+    // -------------------- STATS / ROI CHART --------------------
+    function renderStats() {
+      const resolved = appState.tickets.filter(t => t.status !== 'pending');
+      const staked = resolved.reduce((a, t) => a + t.stake, 0);
+      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? t.stake : 0), 0);
+      const profit = returned - staked;
+      const yld = staked > 0 ? (profit / staked) * 100 : 0;
+      const won = resolved.filter(t => t.status === 'won').length;
+      const lost = resolved.filter(t => t.status === 'lost').length;
+      const wr = (won + lost) > 0 ? (won / (won + lost)) * 100 : 0;
+
+      document.getElementById('kpiStaked').textContent = formatMoney(staked);
+      document.getElementById('kpiProfit').textContent = (profit >= 0 ? '' : '-') + formatMoney(Math.abs(profit));
+      document.getElementById('kpiProfit').className = `font-mono-num text-xl font-bold mt-1 ${profit > 0 ? 'text-[#10B981]' : profit < 0 ? 'text-[#EF4444]' : 'text-[#FAFAFA]'}`;
+      document.getElementById('kpiYield').textContent = `${yld.toFixed(2)}%`;
+      document.getElementById('kpiWinRate').textContent = `${wr.toFixed(2)}%`;
+
+      const ctx = document.getElementById('roiChart');
+      if (!ctx || typeof Chart === 'undefined') return;
+
+      let running = appState.initialBankroll || 10000;
+      const labels = ['Inicio'];
+      const points = [running];
+      [...resolved].reverse().forEach(t => {
+        if (t.status === 'won') running += (t.potentialReturn - t.stake);
+        else if (t.status === 'lost') running -= t.stake;
+        labels.push(t.id);
+        points.push(Number(running.toFixed(2)));
+      });
+
+      if (roiChartInstance) roiChartInstance.destroy();
+      roiChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Bankroll',
+            data: points,
+            borderColor: '#3B82F6',
+            backgroundColor: 'rgba(59, 130, 246, 0.15)',
+            fill: true,
+            tension: 0.25,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#A1A1AA' }, grid: { color: '#26262A' } },
+            y: { ticks: { color: '#A1A1AA' }, grid: { color: '#26262A' } }
+          }
+        }
+      });
+    }
+
+    // -------------------- INIT --------------------
+    window.onload = function () {
+      loadState();
+      setGlobalOddsFormat(appState.oddsFormat || 'decimal');
+      updateBankrollUI();
+      onSportChange();
+    };
+  </script>
+</body>
+</html>
