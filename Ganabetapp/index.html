@@ -1595,6 +1595,19 @@
       if (box) box.classList.toggle('hidden');
     }
 
+    function calculateCashoutSuggestion(t) {
+      if (!t || !t.picks || t.picks.length === 0) return Number(t?.stake || 0);
+      const anyLost = t.picks.some(p => (p.pickStatus || 'pending') === 'lost');
+      if (anyLost) return 0;
+      const wonOddProduct = t.picks
+        .filter(p => (p.pickStatus || 'pending') === 'won')
+        .reduce((acc, p) => acc * (Number(p.odd || p.odds) || 1), 1);
+      const rawVal = Number(t.stake || 0) * wonOddProduct;
+      // Descuento ligero (~8%) simulando margen de casa en Cash Out
+      const suggested = wonOddProduct > 1 ? rawVal * 0.92 : rawVal * 0.90;
+      return Number(Math.min(Number(t.potentialReturn || suggested), suggested).toFixed(2));
+    }
+
     function applyCashout(ticketId) {
       const t = appState.tickets.find(x => x.id === ticketId);
       if (!t || t.status !== 'pending') return;
@@ -1797,18 +1810,24 @@
 
           <!-- Caja Cashout desplegable -->
           ${t.status === 'pending' ? `
-          <div id="cashout-box-${t.id}" class="hidden px-4 py-2.5 bg-[#1C1C1F] border-t border-[#26262A] flex items-center gap-2">
-            <input id="cashout-val-${t.id}" type="number" step="any" min="0" value="${t.stake}" class="flex-1 rounded-lg bg-[#0A0A0A] border border-[#26262A] px-2.5 py-1 text-xs font-mono-num text-[#FAFAFA]" />
-            <button type="button" onclick="applyCashout('${t.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B] text-black font-display uppercase text-xs font-bold">Confirmar</button>
+          <div id="cashout-box-${t.id}" class="hidden px-4 py-2.5 bg-[#1C1C1F] border-t border-[#26262A] space-y-2">
+            <div class="flex items-center justify-between text-[11px] font-mono-num">
+              <span class="text-[#A1A1AA]">Cash Out sugerido:</span>
+              <button type="button" onclick="document.getElementById('cashout-val-${t.id}').value='${calculateCashoutSuggestion(t)}'" class="text-[#F59E0B] font-bold hover:underline">${formatMoney(calculateCashoutSuggestion(t))}</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="cashout-val-${t.id}" type="number" step="any" min="0" value="${calculateCashoutSuggestion(t)}" class="flex-1 rounded-lg bg-[#0A0A0A] border border-[#26262A] px-2.5 py-1 text-xs font-mono-num text-[#FAFAFA]" />
+              <button type="button" onclick="applyCashout('${t.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B] text-black font-display uppercase text-xs font-bold">Aplicar</button>
+            </div>
           </div>` : ''}
 
           <!-- Acciones -->
           <div class="px-4 py-2.5 border-t border-[#26262A] flex flex-wrap gap-1.5">
-            <button type="button" onclick="openShareModal('${t.id}')" class="px-2.5 py-1 rounded-lg bg-[#3B82F6]/15 text-[#3B82F6] text-[10px] font-display uppercase font-bold">Compartir</button>
-            ${t.status === 'pending' ? `<button type="button" onclick="cashoutTicketPrompt('${t.id}')" class="px-2.5 py-1 rounded-lg bg-[#F59E0B]/15 text-[#F59E0B] text-[10px] font-display uppercase font-bold">Cerrar</button>` : ''}
-            <button type="button" onclick="settleTicketManual('${t.id}','won')" class="flex-1 py-1 rounded-lg bg-[#10B981]/15 text-[#10B981] text-[10px] font-display uppercase font-bold">Ganado</button>
-            <button type="button" onclick="settleTicketManual('${t.id}','lost')" class="flex-1 py-1 rounded-lg bg-[#EF4444]/15 text-[#EF4444] text-[10px] font-display uppercase font-bold">Perdido</button>
-            <button type="button" onclick="settleTicketManual('${t.id}','push')" class="flex-1 py-1 rounded-lg bg-[#1C1C1F] text-[#A1A1AA] text-[10px] font-display uppercase font-bold">Push</button>
+            <button type="button" onclick="openShareModal('${t.id}')" class="flex-1 py-1 rounded-lg bg-[#3B82F6]/15 text-[#3B82F6] text-[10px] font-display uppercase font-bold whitespace-nowrap">Compartir</button>
+            ${t.status === 'pending' ? `<button type="button" onclick="cashoutTicketPrompt('${t.id}')" class="flex-1 py-1 rounded-lg bg-[#F59E0B]/15 text-[#F59E0B] text-[10px] font-display uppercase font-bold whitespace-nowrap">Cash Out</button>` : ''}
+            <button type="button" onclick="settleTicketManual('${t.id}','won')" class="flex-1 py-1 rounded-lg bg-[#10B981]/15 text-[#10B981] text-[10px] font-display uppercase font-bold whitespace-nowrap">Ganado</button>
+            <button type="button" onclick="settleTicketManual('${t.id}','lost')" class="flex-1 py-1 rounded-lg bg-[#EF4444]/15 text-[#EF4444] text-[10px] font-display uppercase font-bold whitespace-nowrap">Perdido</button>
+            <button type="button" onclick="settleTicketManual('${t.id}','push')" class="flex-1 py-1 rounded-lg bg-[#1C1C1F] text-[#A1A1AA] text-[10px] font-display uppercase font-bold whitespace-nowrap">Push</button>
           </div>
           ` : `
           <div class="px-4 py-2 bg-[#0A0A0A]/40 flex items-center justify-between text-[11px] font-mono-num">
