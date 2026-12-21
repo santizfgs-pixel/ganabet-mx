@@ -2357,10 +2357,10 @@
               const data = await res.json();
               const list = Array.isArray(data) ? data : (data.matches || data.data || data.response || []);
               list.forEach(item => {
-                const hName = item.home_team?.name || item.homeTeam?.name || item.teams?.home?.name || item.home;
-                const aName = item.away_team?.name || item.awayTeam?.name || item.teams?.away?.name || item.away;
-                const hGoals = item.score?.home ?? item.goals?.home ?? item.home_score;
-                const aGoals = item.score?.away ?? item.goals?.away ?? item.away_score;
+                const hName = typeof item.home_team === 'string' ? item.home_team : (item.home_team?.name || item.homeTeam?.name || item.teams?.home?.name || item.home);
+                const aName = typeof item.away_team === 'string' ? item.away_team : (item.away_team?.name || item.awayTeam?.name || item.teams?.away?.name || item.away);
+                const hGoals = item.home_score ?? item.score?.home ?? item.goals?.home;
+                const aGoals = item.away_score ?? item.score?.away ?? item.goals?.away;
                 if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined) return;
                 const statusRaw = String(item.status?.short || item.status || '').toUpperCase();
                 const minute = item.minute || item.status?.elapsed || item.elapsed;
