@@ -956,10 +956,70 @@
       }
 
       const findTeam = (tName) => allRows.find(r => teamNamesMatch(r.name, tName));
-      const hRow = findTeam(m.home);
-      const aRow = findTeam(m.away);
+      let hRow = findTeam(m.home);
+      let aRow = findTeam(m.away);
+
+      // Respaldo automático con API-SPORTS para ligas principales si SportAPI no trae tabla
+      if (!hRow && !aRow && apiKeys.apisports) {
+        const lg = String(m.league || '').toLowerCase();
+        const leagueMap = [
+          { keys: ['premier league', 'england - premier'], id: 39 },
+          { keys: ['la liga', 'laliga', 'spain - la liga'], id: 140 },
+          { keys: ['serie a', 'italy - serie a'], id: 135 },
+          { keys: ['bundesliga', 'germany - bundesliga'], id: 78 },
+          { keys: ['ligue 1', 'france - ligue 1'], id: 61 },
+          { keys: ['liga mx', 'mexico - liga mx'], id: 262 },
+          { keys: ['champions league'], id: 2 },
+          { keys: ['europa league'], id: 3 },
+          { keys: ['eredivisie'], id: 88 },
+          { keys: ['primeira liga', 'portugal'], id: 94 }
+        ];
+        const foundLg = leagueMap.find(x => x.keys.some(k => lg.includes(k)));
+        if (foundLg) {
+          box.innerHTML = `<span class="text-[#A1A1AA]">Consultando tabla en API-SPORTS...</span>`;
+          const yr = new Date().getFullYear();
+          const seasons = [yr, yr - 1];
+          for (const season of seasons) {
+            const cKey = `${CACHE_PREFIX}standings_as_${foundLg.id}_${season}`;
+            let rowsAs = [];
+            try {
+              const raw = localStorage.getItem(cKey);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Date.now() - (parsed.ts || 0) < 6 * 60 * 60 * 1000 && Array.isArray(parsed.rows)) rowsAs = parsed.rows;
+              }
+            } catch (e) {}
+
+            if (rowsAs.length === 0) {
+              try {
+                const r = await fetch(`https://v3.football.api-sports.io/standings?league=${foundLg.id}&season=${season}`, {
+                  headers: { 'x-apisports-key': apiKeys.apisports }
+                });
+                if (r.ok) {
+                  const d = await r.json();
+                  const groups = d.response?.[0]?.league?.standings || [];
+                  groups.forEach(g => (Array.isArray(g) ? g : [g]).forEach(row => {
+                    if (row.team?.name) {
+                      rowsAs.push({ name: String(row.team.name), rank: row.rank ?? '--', points: row.points ?? '--', played: row.all?.played ?? '' });
+                    }
+                  }));
+                  if (rowsAs.length > 0) {
+                    try { localStorage.setItem(cKey, JSON.stringify({ ts: Date.now(), rows: rowsAs })); } catch (e) {}
+                  }
+                }
+              } catch (e) {}
+            }
+            if (rowsAs.length > 0) {
+              hRow = rowsAs.find(r => teamNamesMatch(r.name, m.home));
+              aRow = rowsAs.find(r => teamNamesMatch(r.name, m.away));
+              if (hRow || aRow) break;
+            }
+          }
+        }
+      }
+
       if (!hRow && !aRow) {
-        box.innerHTML = `<span class="text-[#A1A1AA]">Sin tabla disponible para esta liga en SportAPI.</span>`;
+        box.innerHTML = `<span class="text-[#A1A1AA]">Sin tabla disponible para esta liga.</span>`;
         return;
       }
       box.innerHTML = `
