@@ -877,11 +877,82 @@
         { keys: ['eredivisie', 'netherlands - eredivisie'], slug: 'eredivisie' },
         { keys: ['primeira liga', 'portugal - primeira', 'portugal - liga'], slug: 'primeira-liga' },
         { keys: ['liga mx', 'mexico - liga mx'], slug: 'liga-mx' },
+        { keys: ['super lig', 'turkey - super', 'turkey'], slug: 'super-lig' },
+        { keys: ['saudi', 'pro league'], slug: 'saudi-pro-league' },
+        { keys: ['brasileirao', 'brazil - serie a'], slug: 'brasileirao' },
+        { keys: ['argentina - liga', 'liga profesional'], slug: 'liga-profesional' },
+        { keys: ['mls', 'usa - major'], slug: 'mls' },
         { keys: ['champions league'], slug: 'champions-league' },
         { keys: ['europa league'], slug: 'europa-league' }
       ];
       const found = map.find(x => x.keys.some(k => lg.includes(k)));
       return found ? found.slug : null;
+    }
+
+    // Simulación Monte Carlo (Poisson) basada en momios implícitos y fuerza relativa
+    function runMonteCarloPoisson(lambdaHome, lambdaAway, iterations = 2000) {
+      const samplePoisson = (lam) => {
+        const L = Math.exp(-lam);
+        let k = 0, p = 1;
+        do { k++; p *= Math.random(); } while (p > L);
+        return k - 1;
+      };
+      let hWin = 0, draw = 0, aWin = 0, over25 = 0;
+      for (let i = 0; i < iterations; i++) {
+        const hg = samplePoisson(lambdaHome);
+        const ag = samplePoisson(lambdaAway);
+        if (hg > ag) hWin++;
+        else if (hg === ag) draw++;
+        else aWin++;
+        if (hg + ag > 2.5) over25++;
+      }
+      return {
+        homePct: ((hWin / iterations) * 100).toFixed(1),
+        drawPct: ((draw / iterations) * 100).toFixed(1),
+        awayPct: ((aWin / iterations) * 100).toFixed(1),
+        over25Pct: ((over25 / iterations) * 100).toFixed(1)
+      };
+    }
+
+    function runMonteCarloForMatch(matchId) {
+      const m = loadedMatches.find(x => String(x.id) === String(matchId));
+      const box = document.getElementById(`montecarlo-box-${matchId}`);
+      if (!m || !box) return;
+
+      // Estimar goles esperados (lambda) a partir de momios implícitos sin vig
+      const pH = m.ml?.homeOdd > 1 ? 1 / m.ml.homeOdd : 0.45;
+      const pD = m.ml?.drawOdd > 1 ? 1 / m.ml.drawOdd : 0.25;
+      const pA = m.ml?.awayOdd > 1 ? 1 / m.ml.awayOdd : 0.30;
+      const sumP = pH + pD + pA;
+      const hShare = pH / sumP;
+      const aShare = pA / sumP;
+
+      const totalLine = Number(m.total?.line) || 2.5;
+      const lamH = Math.max(0.45, totalLine * (hShare / Math.max(0.1, hShare + aShare)) * 1.05);
+      const lamA = Math.max(0.35, totalLine * (aShare / Math.max(0.1, hShare + aShare)) * 0.95);
+
+      const mc = runMonteCarloPoisson(lamH, lamA, 2000);
+      box.innerHTML = `
+        <div class="w-full space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-display uppercase tracking-wider text-[#A1A1AA]">
+            <span>Monte Carlo (2,000 sim · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)})</span>
+            <span class="text-[#3B82F6] font-mono-num">O2.5: ${mc.over25Pct}%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
+              <div class="text-[9px] text-[#A1A1AA] truncate">${m.home}</div>
+              <strong class="text-[#10B981]">${mc.homePct}%</strong>
+            </div>
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
+              <div class="text-[9px] text-[#A1A1AA]">Empate</div>
+              <strong class="text-[#F59E0B]">${mc.drawPct}%</strong>
+            </div>
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
+              <div class="text-[9px] text-[#A1A1AA] truncate">${m.away}</div>
+              <strong class="text-[#EF4444]">${mc.awayPct}%</strong>
+            </div>
+          </div>
+        </div>`;
     }
 
     async function loadStandingsForMatch(matchId) {
@@ -1205,6 +1276,10 @@
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
                 <div id="standings-box-${m.id}" class="text-[11px] text-[#A1A1AA]">Tabla de posiciones bajo demanda (Football Charts · caché 6h).</div>
                 <button type="button" onclick="loadStandingsForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold text-[#3B82F6] transition">Ver Tabla</button>
+              </div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+                <div id="montecarlo-box-${m.id}" class="text-[11px] text-[#A1A1AA] flex-1 min-w-[200px]">Simulación Monte Carlo (probabilidades 1X2 y Over 2.5).</div>
+                <button type="button" onclick="runMonteCarloForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold text-[#10B981] transition">Simular MC</button>
               </div>
             ` : `
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs text-[#A1A1AA] sm:col-span-2">
