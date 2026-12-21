@@ -1932,12 +1932,14 @@
           const todayStr = new Date().toISOString().slice(0, 10);
           const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
           const saDates = [todayStr, yesterdayStr];
+          let saRawCount = 0;
           for (const dStr of saDates) {
             const url = `/api/sportapi?path=${encodeURIComponent('fixtures/date/' + dStr)}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`;
             const res = await fetch(url);
             if (res.ok) {
               const data = await res.json();
-              const list = data.response || data.data || data.fixtures || [];
+              const list = data.response || data.data || data.fixtures || data.matches || [];
+              saRawCount += list.length;
               list.forEach(item => {
                 const hName = item.teams?.home?.name || item.home_team || item.home?.name;
                 const aName = item.teams?.away?.name || item.away_team || item.away?.name;
@@ -1955,12 +1957,16 @@
                   statusLabel: isFin ? 'FT' : isLiveNow ? 'LIVE' : statusShort,
                   isLive: isLiveNow, isFinished: isFin
                 };
+                liveScoresMap[`${entry.hNorm}__${entry.aNorm}`] = entry;
                 allTodayMatches.push(entry);
                 if (isFin) finishedMatches.push(entry);
               });
             } else {
               lastApiError = `SportAPI HTTP ${res.status}`;
             }
+          }
+          if (!lastApiError && allTodayMatches.length === 0) {
+            lastApiError = `SportAPI: ${saRawCount} partidos devueltos`;
           }
         }
 
