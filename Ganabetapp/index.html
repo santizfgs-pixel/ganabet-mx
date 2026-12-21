@@ -848,12 +848,64 @@
         populateDynamicFilters();
         renderMatches();
         showToast(`${results.length} partidos cargados desde PinnFeed`, 'success');
+        if (apiKeys.sportapi) {
+          syncSportApiLiveScores();
+        }
       } catch (err) {
         showToast(err.message || 'Error al actualizar cartelera', 'error');
       } finally {
         btn.disabled = false;
         btn.querySelector('span').textContent = 'Actualizar cartelera';
       }
+    }
+
+    async function syncSportApiLiveScores() {
+      if (!apiKeys.sportapi) return;
+      try {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        const saDates = [todayStr, yesterdayStr];
+        for (const dStr of saDates) {
+          const url = `/api/sportapi?path=${encodeURIComponent('fixtures/date/' + dStr)}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`;
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const list = data.response || data.data || data.fixtures || data.matches || [];
+          list.forEach(item => {
+            const hName = item.teams?.home?.name || item.home_team || item.homeTeam?.name || item.home?.name || item.homeName;
+            const aName = item.teams?.away?.name || item.away_team || item.awayTeam?.name || item.away?.name || item.awayName;
+            const hGoals = item.goals?.home ?? item.score?.home ?? item.score?.fulltime?.home ?? item.home_score ?? item.homeScore ?? item.result?.home;
+            const aGoals = item.goals?.away ?? item.score?.away ?? item.score?.fulltime?.away ?? item.away_score ?? item.awayScore ?? item.result?.away;
+            if (!hName || !aName || hGoals === null || aGoals === null || hGoals === undefined || aGoals === undefined || hGoals === '' || aGoals === '') return;
+            const statusShort = String(item.fixture?.status?.short || item.status?.short || item.status || '').toUpperCase();
+            const isFin = ['FT', 'AET', 'PEN', 'FINISHED', 'ENDED'].includes(statusShort);
+            const isLiveNow = ['1H', 'HT', '2H', 'ET', 'LIVE', 'INPLAY', 'IN_PLAY'].includes(statusShort);
+            const hNorm = normTeamName(hName);
+            const aNorm = normTeamName(aName);
+            liveScoresMap[`${hNorm}__${aNorm}`] = {
+              home: String(hName), away: String(aName),
+              hNorm, aNorm,
+              hGoals: Number(hGoals), aGoals: Number(aGoals),
+              score: `${Number(hGoals)}:${Number(aGoals)}`,
+              statusLabel: isFin ? 'FT' : isLiveNow ? 'LIVE' : (statusShort || 'LIVE'),
+              isLive: isLiveNow, isFinished: isFin
+            };
+          });
+        }
+        renderMatches();
+      } catch (e) {}
+    }
+
+    function isMatchFinished(m) {
+      if (!m) return false;
+      const key = `${normTeamName(m.home)}__${normTeamName(m.away)}`;
+      const ls = liveScoresMap[key];
+      if (ls && ls.isFinished) return true;
+      if (m.commenceTime) {
+        const startMs = new Date(m.commenceTime).getTime();
+        if (!isNaN(startMs) && Date.now() > startMs + 2.5 * 60 * 60 * 1000) return true;
+      }
+      return false;
     }
 
     // -------------------- FILTERS & RENDER MATCHES --------------------
@@ -1224,6 +1276,9 @@
         const evName = `${m.home} vs ${m.away}`;
         const isExp = expandedExtraMarkets.has(String(m.id));
         const live = isMatchLive(m);
+        const finished = isMatchFinished(m);
+        const disAttr = finished ? 'disabled' : '';
+        const disCls = finished ? 'opacity-40 cursor-not-allowed pointer-events-none' : '';
         const defaultCornerOdd = appState.oddsFormat === 'american' ? '-111' : '1.90';
 
         const dc1X = m.ml.homeOdd && m.ml.drawOdd ? Number((1 / ((1 / m.ml.homeOdd) + (1 / m.ml.drawOdd))).toFixed(2)) : null;
@@ -1244,6 +1299,7 @@
                     const cls = ls.isFinished ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/20 text-[#EF4444]';
                     return `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded ${cls}">${ls.isLive ? '● ' : ''}${ls.statusLabel} · ${ls.score}</span>`;
                   }
+                  if (finished) return `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded bg-[#10B981]/20 text-[#10B981]">FT</span>`;
                   return live ? `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">● LIVE</span>` : '';
                 })()}
                 <button type="button" onclick="toggleExtraMarkets('${m.id}')" class="ml-auto md:ml-2 font-display uppercase text-[10px] font-bold px-2 py-0.5 rounded border border-[#26262A] hover:border-[#3B82F6] text-[#A1A1AA] hover:text-white transition">
@@ -1257,36 +1313,36 @@
             </div>
 
             <!-- 3 Main Columns: Hándicap, Totales, Ganador -->
-            <div class="grid grid-cols-3 gap-2 w-full md:w-[360px] shrink-0">
+            <div class="grid grid-cols-3 gap-2 w-full md:w-[360px] shrink-0 ${disCls}">
               <!-- Spread -->
               <div class="space-y-1.5">
-                <button type="button" onclick="selectPick('${m.id}','sp_h','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.home.replace(/'/g, "\\'")} ${m.spread.line >= 0 ? '+' : ''}${m.spread.line}',${m.spread.homeOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'sp_h') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','sp_h','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.home.replace(/'/g, "\\'")} ${m.spread.line >= 0 ? '+' : ''}${m.spread.line}',${m.spread.homeOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'sp_h') ? 'selected' : ''}">
                   <div class="text-[9px] font-mono-num text-[#A1A1AA] ${isSelected(m.id, 'sp_h') ? 'text-blue-100' : ''}">${m.spread.line >= 0 ? '+' : ''}${m.spread.line}</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.spread.homeOdd)}</div>
                 </button>
-                <button type="button" onclick="selectPick('${m.id}','sp_a','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.away.replace(/'/g, "\\'")} ${-m.spread.line >= 0 ? '+' : ''}${-m.spread.line}',${m.spread.awayOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'sp_a') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','sp_a','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.away.replace(/'/g, "\\'")} ${-m.spread.line >= 0 ? '+' : ''}${-m.spread.line}',${m.spread.awayOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'sp_a') ? 'selected' : ''}">
                   <div class="text-[9px] font-mono-num text-[#A1A1AA] ${isSelected(m.id, 'sp_a') ? 'text-blue-100' : ''}">${-m.spread.line >= 0 ? '+' : ''}${-m.spread.line}</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.spread.awayOdd)}</div>
                 </button>
               </div>
               <!-- Total -->
               <div class="space-y-1.5">
-                <button type="button" onclick="selectPick('${m.id}','tot_o','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Over ${m.total.line}',${m.total.overOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'tot_o') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','tot_o','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Over ${m.total.line}',${m.total.overOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'tot_o') ? 'selected' : ''}">
                   <div class="text-[9px] font-mono-num text-[#A1A1AA] ${isSelected(m.id, 'tot_o') ? 'text-blue-100' : ''}">↑ ${m.total.line}</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.total.overOdd)}</div>
                 </button>
-                <button type="button" onclick="selectPick('${m.id}','tot_u','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Under ${m.total.line}',${m.total.underOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'tot_u') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','tot_u','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Under ${m.total.line}',${m.total.underOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'tot_u') ? 'selected' : ''}">
                   <div class="text-[9px] font-mono-num text-[#A1A1AA] ${isSelected(m.id, 'tot_u') ? 'text-blue-100' : ''}">↓ ${m.total.line}</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.total.underOdd)}</div>
                 </button>
               </div>
               <!-- ML -->
               <div class="space-y-1.5">
-                <button type="button" onclick="selectPick('${m.id}','ml_h','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.home.replace(/'/g, "\\'")} (ML)',${m.ml.homeOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'ml_h') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','ml_h','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.home.replace(/'/g, "\\'")} (ML)',${m.ml.homeOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'ml_h') ? 'selected' : ''}">
                   <div class="text-[9px] font-display uppercase text-[#A1A1AA] ${isSelected(m.id, 'ml_h') ? 'text-blue-100' : ''}">1 · Local</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.ml.homeOdd)}</div>
                 </button>
-                <button type="button" onclick="selectPick('${m.id}','ml_a','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.away.replace(/'/g, "\\'")} (ML)',${m.ml.awayOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'ml_a') ? 'selected' : ''}">
+                <button type="button" ${disAttr} onclick="selectPick('${m.id}','ml_a','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','${m.away.replace(/'/g, "\\'")} (ML)',${m.ml.awayOdd},'${m.sport || currentSport}')" class="odd-cell w-full rounded-lg py-1.5 px-1 text-center ${isSelected(m.id, 'ml_a') ? 'selected' : ''}">
                   <div class="text-[9px] font-display uppercase text-[#A1A1AA] ${isSelected(m.id, 'ml_a') ? 'text-blue-100' : ''}">2 · Visita</div>
                   <div class="text-xs font-mono-num font-bold">${formatOdd(m.ml.awayOdd)}</div>
                 </button>
@@ -1387,6 +1443,10 @@
 
     function selectPick(matchId, marketKey, event, league, selection, odd, sport) {
       const mId = String(matchId);
+      const matchObj = loadedMatches.find(x => String(x.id) === mId);
+      if (matchObj && isMatchFinished(matchObj)) {
+        return showToast('Este partido ya finalizó (FT) y no se puede agregar', 'warning');
+      }
       const existingIdx = betSlip.findIndex(p => String(p.matchId) === mId);
       if (existingIdx !== -1) {
         if (betSlip[existingIdx].marketKey === marketKey) {
