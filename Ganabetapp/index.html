@@ -328,6 +328,18 @@
           <canvas id="roiChart"></canvas>
         </div>
       </div>
+
+      <!-- Desglose Simple vs Parlay y por Liga -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Simple vs Parlay</h3>
+          <div id="statsByType" class="space-y-2 text-xs font-mono-num"></div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Rendimiento por Liga</h3>
+          <div id="statsByLeague" class="space-y-2 text-xs font-mono-num max-h-[260px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -897,7 +909,7 @@
         do { k++; p *= Math.random(); } while (p > L);
         return k - 1;
       };
-      let hWin = 0, draw = 0, aWin = 0, over25 = 0;
+      let hWin = 0, draw = 0, aWin = 0, over25 = 0, btts = 0;
       for (let i = 0; i < iterations; i++) {
         const hg = samplePoisson(lambdaHome);
         const ag = samplePoisson(lambdaAway);
@@ -905,12 +917,14 @@
         else if (hg === ag) draw++;
         else aWin++;
         if (hg + ag > 2.5) over25++;
+        if (hg > 0 && ag > 0) btts++;
       }
       return {
         homePct: ((hWin / iterations) * 100).toFixed(1),
         drawPct: ((draw / iterations) * 100).toFixed(1),
         awayPct: ((aWin / iterations) * 100).toFixed(1),
-        over25Pct: ((over25 / iterations) * 100).toFixed(1)
+        over25Pct: ((over25 / iterations) * 100).toFixed(1),
+        bttsPct: ((btts / iterations) * 100).toFixed(1)
       };
     }
 
@@ -932,24 +946,44 @@
       const lamA = Math.max(0.35, totalLine * (aShare / Math.max(0.1, hShare + aShare)) * 0.95);
 
       const mc = runMonteCarloPoisson(lamH, lamA, 2000);
+      const evCalc = (simPct, odd) => {
+        if (!odd || odd <= 1) return null;
+        return (((Number(simPct) / 100) * odd) - 1) * 100;
+      };
+      const evTag = (ev) => {
+        if (ev === null) return '';
+        const cls = ev > 0 ? 'text-[#10B981]' : 'text-[#A1A1AA]';
+        return `<div class="text-[9px] ${cls}">${ev > 0 ? '+' : ''}${ev.toFixed(1)}% EV</div>`;
+      };
+
+      const evH = evCalc(mc.homePct, m.ml?.homeOdd);
+      const evD = evCalc(mc.drawPct, m.ml?.drawOdd);
+      const evA = evCalc(mc.awayPct, m.ml?.awayOdd);
+
       box.innerHTML = `
         <div class="w-full space-y-1.5">
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-display uppercase tracking-wider text-[#A1A1AA]">
             <span>Monte Carlo (2,000 sim · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)})</span>
-            <span class="text-[#3B82F6] font-mono-num">O2.5: ${mc.over25Pct}%</span>
+            <span class="flex items-center gap-2 font-mono-num">
+              <span class="text-[#3B82F6]">O2.5: ${mc.over25Pct}%</span>
+              <span class="text-[#F59E0B]">BTTS: ${mc.bttsPct}%</span>
+            </span>
           </div>
           <div class="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
             <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
               <div class="text-[9px] text-[#A1A1AA] truncate">${m.home}</div>
               <strong class="text-[#10B981]">${mc.homePct}%</strong>
+              ${evTag(evH)}
             </div>
             <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
               <div class="text-[9px] text-[#A1A1AA]">Empate</div>
               <strong class="text-[#F59E0B]">${mc.drawPct}%</strong>
+              ${evTag(evD)}
             </div>
             <div class="bg-[#141416] border border-[#26262A] rounded-lg px-2 py-1 text-center">
               <div class="text-[9px] text-[#A1A1AA] truncate">${m.away}</div>
               <strong class="text-[#EF4444]">${mc.awayPct}%</strong>
+              ${evTag(evA)}
             </div>
           </div>
         </div>`;
@@ -2011,6 +2045,66 @@
           }
         }
       });
+
+      // Desglose Simple vs Parlay
+      const typeBox = document.getElementById('statsByType');
+      if (typeBox) {
+        const groups = { Simple: [], Parlay: [] };
+        resolved.forEach(t => {
+          const isParlay = (t.picks?.length || 0) > 1 || String(t.type || '').toLowerCase().includes('parlay');
+          groups[isParlay ? 'Parlay' : 'Simple'].push(t);
+        });
+        typeBox.innerHTML = Object.entries(groups).map(([label, list]) => {
+          const st = list.reduce((a, t) => a + t.stake, 0);
+          const ret = list.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? (t.cashoutValue !== undefined ? t.cashoutValue : t.stake) : 0), 0);
+          const pf = ret - st;
+          const y = st > 0 ? (pf / st) * 100 : 0;
+          const w = list.filter(t => t.status === 'won').length;
+          return `
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-display uppercase text-xs font-bold text-[#FAFAFA]">${label} (${list.length})</div>
+                <div class="text-[10px] text-[#A1A1AA]">Ganados: ${w} · Stake: ${formatMoney(st)}</div>
+              </div>
+              <div class="text-right">
+                <div class="font-bold ${pf > 0 ? 'text-[#10B981]' : pf < 0 ? 'text-[#EF4444]' : 'text-[#FAFAFA]'}">${pf >= 0 ? '' : '-'}${formatMoney(Math.abs(pf))}</div>
+                <div class="text-[10px] text-[#3B82F6]">Yield: ${y.toFixed(1)}%</div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Desglose por Liga
+      const leagueBox = document.getElementById('statsByLeague');
+      if (leagueBox) {
+        const byLg = {};
+        resolved.forEach(t => {
+          const lg = (t.picks?.length === 1 ? t.picks[0].league : 'Parlay Mixto') || 'General';
+          if (!byLg[lg]) byLg[lg] = { count: 0, stake: 0, ret: 0, won: 0 };
+          byLg[lg].count++;
+          byLg[lg].stake += t.stake;
+          byLg[lg].ret += (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? (t.cashoutValue !== undefined ? t.cashoutValue : t.stake) : 0);
+          if (t.status === 'won') byLg[lg].won++;
+        });
+        const entries = Object.entries(byLg).sort((a, b) => (b[1].ret - b[1].stake) - (a[1].ret - a[1].stake));
+        leagueBox.innerHTML = entries.length === 0
+          ? `<div class="text-[#A1A1AA] text-center py-4">Resuelve tickets para ver tu rendimiento por liga.</div>`
+          : entries.map(([lg, d]) => {
+            const pf = d.ret - d.stake;
+            const y = d.stake > 0 ? (pf / d.stake) * 100 : 0;
+            return `
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-[#FAFAFA] truncate">${lg}</div>
+                  <div class="text-[10px] text-[#A1A1AA]">${d.count} tickets · ${d.won} G</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-bold ${pf > 0 ? 'text-[#10B981]' : pf < 0 ? 'text-[#EF4444]' : 'text-[#FAFAFA]'}">${pf >= 0 ? '' : '-'}${formatMoney(Math.abs(pf))}</div>
+                  <div class="text-[10px] text-[#3B82F6]">${y.toFixed(1)}%</div>
+                </div>
+              </div>`;
+          }).join('');
+      }
     }
 
     // -------------------- INIT --------------------
