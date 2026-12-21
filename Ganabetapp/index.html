@@ -585,7 +585,7 @@
       }
       el.classList.remove('opacity-0', 'pointer-events-none');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('opacity-0', 'pointer-events-none'), 3000);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0', 'pointer-events-none'), 3500);
     }
 
     // -------------------- NAVIGATION & UI --------------------
@@ -769,11 +769,23 @@
         }
         const sportsToFetch = sport === 'all' ? ['soccer', 'basketball'] : [sport === 'nba' ? 'basketball' : 'soccer'];
         const results = [];
+        let lastErr = '';
 
-        for (const sKey of sportsToFetch) {
-          const url = `/.netlify/functions/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=100&main=true&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
+        for (let i = 0; i < sportsToFetch.length; i++) {
+          if (i > 0) await new Promise(r => setTimeout(r, 1100));
+          const sKey = sportsToFetch[i];
+          const url = `/.netlify/functions/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=50&main=true&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
           const res = await fetch(url);
-          if (!res.ok) continue;
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            let errMsg = `HTTP ${res.status}`;
+            try {
+              const errJson = JSON.parse(errText);
+              errMsg = errJson?.error?.message || errJson?.error || errMsg;
+            } catch (e) {}
+            lastErr = `PinnFeed (${sKey}): ${errMsg}`;
+            continue;
+          }
           const data = await res.json();
           const events = Array.isArray(data.events) ? data.events : [];
           events.forEach(ev => {
@@ -794,7 +806,7 @@
           document.getElementById('cacheStatusText').textContent = `PinnFeed (${results.length} partidos · ${time})`;
           showToast(`${results.length} partidos cargados desde PinnFeed`, 'success');
         } else {
-          showToast('Sin eventos activos en PinnFeed', 'warning');
+          showToast(lastErr || 'Sin eventos activos en PinnFeed', lastErr ? 'error' : 'warning');
         }
       } catch (e) {
         showToast(e.message || 'Error al consultar PinnFeed', 'error');
