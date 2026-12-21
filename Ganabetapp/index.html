@@ -1237,7 +1237,15 @@
               <div class="flex flex-wrap items-center gap-2 mb-1.5">
                 <span class="font-display uppercase text-[10px] font-bold tracking-wider px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30 truncate max-w-[180px]">${m.league}</span>
                 <span class="font-mono-num text-[11px] text-[#A1A1AA]">${m.date}</span>
-                ${live ? `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">● LIVE</span>` : ''}
+                ${(() => {
+                  const key = `${normTeamName(m.home)}__${normTeamName(m.away)}`;
+                  const ls = liveScoresMap[key];
+                  if (ls) {
+                    const cls = ls.isFinished ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/20 text-[#EF4444]';
+                    return `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded ${cls}">${ls.isLive ? '● ' : ''}${ls.statusLabel} · ${ls.score}</span>`;
+                  }
+                  return live ? `<span class="text-[10px] font-display uppercase font-bold px-1.5 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">● LIVE</span>` : '';
+                })()}
                 <button type="button" onclick="toggleExtraMarkets('${m.id}')" class="ml-auto md:ml-2 font-display uppercase text-[10px] font-bold px-2 py-0.5 rounded border border-[#26262A] hover:border-[#3B82F6] text-[#A1A1AA] hover:text-white transition">
                   ${isExp ? '− Cerrar' : '+ Más mercados'}
                 </button>
@@ -1777,7 +1785,11 @@
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
-                    <div class="text-[10px] text-[#A1A1AA] break-words">${p.event}${p.score ? ` · <strong class="text-[#FAFAFA] font-mono-num">${p.score}</strong>` : ''}${p.liveStatus ? ` (${p.liveStatus})` : ''}</div>
+                    <div class="text-[10px] text-[#A1A1AA] break-words flex flex-wrap items-center gap-1.5">
+                      <span>${p.event}</span>
+                      ${p.score ? `<strong class="text-[#FAFAFA] font-mono-num">${p.score}</strong>` : ''}
+                      ${p.liveStatus ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-display uppercase font-bold ${p.liveStatus === 'FT' ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/20 text-[#EF4444]'}">${p.liveStatus === 'FT' ? 'FT' : `● ${p.liveStatus}`}</span>` : ''}
+                    </div>
                   </div>
                   <div class="shrink-0 text-right">
                     <div class="font-mono-num text-xs font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
