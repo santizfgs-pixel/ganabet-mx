@@ -2341,19 +2341,17 @@
             for (const path of sportApiPaths) {
               const targetUrl = `https://api.sportapi.ai/v1/football/${path}`;
               const netlifyProxy = `/.netlify/functions/sportapi?path=${encodeURIComponent(path)}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`;
-              const candidates = [
-                { name: 'Netlify', url: netlifyProxy, headers: {} },
-                { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`, headers: { 'Authorization': `Bearer ${apiKeys.sportapi}`, 'x-api-key': apiKeys.sportapi } },
-                { name: 'CorsProxy', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`, headers: { 'Authorization': `Bearer ${apiKeys.sportapi}`, 'x-api-key': apiKeys.sportapi } }
-              ];
               let res = null;
-              for (const c of candidates) {
-                const attempt = await fetch(c.url, c.headers && Object.keys(c.headers).length ? { headers: c.headers } : undefined).catch(() => null);
-                if (attempt && attempt.ok) {
-                  res = attempt;
-                  break;
+              const attempt = await fetch(netlifyProxy).catch(() => null);
+              if (attempt && attempt.ok) {
+                res = attempt;
+              } else {
+                const status = attempt ? attempt.status : 'Sin conexión';
+                let detail = '';
+                if (attempt) {
+                  try { detail = (await attempt.text()).slice(0, 80); } catch (e) {}
                 }
-                lastApiError = `SportAPI (${c.name}) respondió HTTP ${attempt ? attempt.status : 'CORS/Red'}`;
+                lastApiError = `Netlify (${status}): ${detail || 'Revisa Functions en Netlify'}`;
               }
               if (!res || !res.ok) continue;
               const data = await res.json();
