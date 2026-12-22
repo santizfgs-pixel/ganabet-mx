@@ -1007,8 +1007,9 @@
           bzzoiroHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Sin predicción ≥80% disponible en Bzzoiro para este partido.</span>`;
         } else {
           const fmtPct = (v) => {
-            if (v === undefined || v === null) return '--%';
+            if (v === undefined || v === null || typeof v === 'object') return '--%';
             const n = Number(v);
+            if (isNaN(n)) return '--%';
             return `${(n <= 1 ? n * 100 : n).toFixed(1)}%`;
           };
           const impH = m.ml?.homeOdd ? `${(100 / m.ml.homeOdd).toFixed(1)}%` : '--%';
@@ -1030,7 +1031,7 @@
               <div class="text-[#FAFAFA]">1X2 IA vs Mercado: <strong>${fmtPct(pH)}/${impH}</strong> · <strong>${fmtPct(pD)}/${impD}</strong> · <strong>${fmtPct(pA)}/${impA}</strong></div>
               <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
               ${recs ? `<div class="text-[10px] text-[#3B82F6]">Recs: ${recs}</div>` : ''}
-              ${(pH === undefined && pO25 === undefined && pBtts === undefined && !recs) ? `<div class="text-[10px] text-[#F59E0B] break-all">markets: ${JSON.stringify(mk).slice(0, 180)}</div>` : ''}
+              ${(fmtPct(pH) === '--%' || fmtPct(pO25) === '--%' || fmtPct(pBtts) === '--%') ? `<div class="text-[10px] text-[#F59E0B] break-all">markets: ${JSON.stringify(mk).slice(0, 260)}</div>` : ''}
             </div>`;
         }
       } catch (err) {
