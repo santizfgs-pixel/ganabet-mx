@@ -1765,16 +1765,14 @@
       const picks = t.picks || [];
       const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : (t.type || 'Single');
       const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
+      const statusTextColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
       const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
       const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
       preview.innerHTML = `
         <div class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num">
           <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
-            <div class="flex items-center justify-between gap-2">
-              <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
-              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[10px] font-mono-num leading-none uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${statusLabel}</span>
-            </div>
-            <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="text-[#FAFAFA]">${statusLabel}</strong></div>
+            <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
+            <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusTextColor}">${statusLabel}</strong></div>
           </div>
 
           <div class="space-y-1.5">
