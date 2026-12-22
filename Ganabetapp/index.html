@@ -445,7 +445,7 @@
         </div>
       </div>
       <div class="p-3 overflow-y-auto bg-[#0A0A0A] flex-grow">
-        <div id="shareCardPreview" class="bg-[#1D4ED8] p-3 rounded-2xl transition-colors">
+        <div id="shareCardPreview" class="bg-[#1D4ED8] p-2 rounded-2xl transition-colors">
           <!-- Ticket rendered here -->
         </div>
       </div>
@@ -1771,19 +1771,19 @@
       const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
       const isMultiEvent = uniqueEvents.length > 1;
       preview.innerHTML = `
-        <div class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num">
+        <div class="bg-[#0A0A0A] rounded-xl p-3.5 text-[#FAFAFA] space-y-2.5 font-mono-num">
           <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
             <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
             <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusTextColor}">${statusLabel}</strong></div>
           </div>
 
-          <div class="space-y-2">
+          <div class="space-y-1.5">
             <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
             ${picks.map(p => `
               <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
                 <div class="min-w-0 flex-1 pr-1 break-words">
                   <div>- ${translateSelectionToEn(p.selection)}</div>
-                  ${isMultiEvent && p.event ? `<div class="text-[10px] text-[#A1A1AA] pl-2.5">${p.event}</div>` : ''}
+                  ${isMultiEvent && p.event ? `<div class="text-[10px] text-[#A1A1AA]">${p.event}</div>` : ''}
                 </div>
                 <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
               </div>
