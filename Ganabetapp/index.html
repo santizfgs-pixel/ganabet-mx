@@ -860,20 +860,20 @@
       const lg = String(leagueName || '').toLowerCase();
       if (lg === 'england - premier league' || lg === 'premier league' || lg.startsWith('premier league ·')) return 'premier';
       const map = [
-        { keys: ['england - championship'], slug: 'championship' },
-        { keys: ['spain - la liga', 'spain - primera', 'laliga'], slug: 'la-liga' },
-        { keys: ['italy - serie a', 'serie a · italia'], slug: 'serie-a' },
-        { keys: ['germany - bundesliga', 'bundesliga · alemania'], slug: 'bundesliga' },
-        { keys: ['france - ligue 1', 'ligue 1 · francia'], slug: 'ligue-1' },
-        { keys: ['netherlands - eredivisie', 'eredivisie'], slug: 'eredivisie' },
-        { keys: ['portugal - primeira', 'primeira liga'], slug: 'liga-portugal' },
-        { keys: ['mexico - liga mx', 'liga mx'], slug: 'liga-mx' },
-        { keys: ['turkey - super lig'], slug: 'super-lig' },
-        { keys: ['saudi - pro league'], slug: 'saudi-pro-league' },
-        { keys: ['brazil - serie a', 'brasileirao'], slug: 'brasileirao' },
-        { keys: ['argentina - liga profesional'], slug: 'liga-profesional' },
-        { keys: ['usa - major league soccer', 'mls'], slug: 'mls' },
-        { keys: ['champions league'], slug: 'champions-league' },
+        { keys: ['england - championship'], slug: 'cha' },
+        { keys: ['spain - la liga', 'spain - primera', 'laliga'], slug: 'spain1' },
+        { keys: ['italy - serie a', 'serie a · italia'], slug: 'italy1' },
+        { keys: ['germany - bundesliga', 'bundesliga · alemania'], slug: 'germany1' },
+        { keys: ['france - ligue 1', 'ligue 1 · francia'], slug: 'france1' },
+        { keys: ['netherlands - eredivisie', 'eredivisie'], slug: 'holland1' },
+        { keys: ['portugal - primeira', 'primeira liga', 'liga portugal'], slug: 'portugal1' },
+        { keys: ['mexico - liga mx', 'liga mx'], slug: 'mexico1' },
+        { keys: ['turkey - super lig'], slug: 'turkey1' },
+        { keys: ['saudi - pro league', 'saudi professional league'], slug: 'saudi1' },
+        { keys: ['brazil - serie a', 'brasileirao'], slug: 'brazil1' },
+        { keys: ['argentina - liga profesional'], slug: 'argentina1' },
+        { keys: ['usa - major league soccer', 'mls'], slug: 'usa1' },
+        { keys: ['champions league'], slug: 'ucl' },
         { keys: ['europa league'], slug: 'europa-league' }
       ];
       const found = map.find(x => x.keys.some(k => lg.includes(k)));
