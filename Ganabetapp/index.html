@@ -1027,6 +1027,7 @@
               <div class="text-[#10B981] font-bold">IA Bzzoiro (≥80%) · O2.5: ${fmtPct(pO25)} · BTTS: ${fmtPct(pBtts)}</div>
               <div class="text-[#FAFAFA]">1X2 IA vs Mercado: <strong>${fmtPct(pH)}/${impH}</strong> · <strong>${fmtPct(pD)}/${impD}</strong> · <strong>${fmtPct(pA)}/${impA}</strong></div>
               <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
+              ${(pH === undefined && pO25 === undefined && pBtts === undefined) ? `<div class="text-[10px] text-[#F59E0B] break-all">Campos Bzzoiro: ${Object.keys(hit).join(', ')}</div>` : ''}
             </div>`;
         }
       } catch (err) {
@@ -1056,7 +1057,31 @@
         if (!hit) {
           proplineHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Sin momios de PropLine encontrados para este evento (${sportKey}).</span>`;
         } else {
-          proplineHtmlMap[matchId] = `<span class="text-[#10B981]">PropLine conectado (${sportKey}) · Evento encontrado.</span>`;
+          const bms = Array.isArray(hit.bookmakers) ? hit.bookmakers : [];
+          const allMkts = bms.flatMap(b => Array.isArray(b.markets) ? b.markets : []);
+          const cornersMkt = allMkts.find(mk => String(mk.key || '').includes('corner'));
+          const bttsMkt = allMkts.find(mk => String(mk.key || '').includes('btts'));
+          const btns = [];
+          if (cornersMkt && Array.isArray(cornersMkt.outcomes)) {
+            cornersMkt.outcomes.forEach(o => {
+              const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Córners`;
+              const odd = Number(o.price) || 1.9;
+              btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
+            });
+          }
+          if (bttsMkt && Array.isArray(bttsMkt.outcomes)) {
+            bttsMkt.outcomes.forEach(o => {
+              const lbl = `BTTS ${o.name}`;
+              const odd = Number(o.price) || 1.9;
+              btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
+            });
+          }
+          if (btns.length > 0) {
+            proplineHtmlMap[matchId] = `<div class="space-y-1.5"><div class="text-[#10B981] font-mono-num text-[10px] font-bold">PropLine (${sportKey}) · Momios reales:</div><div class="flex flex-wrap gap-1.5">${btns.join('')}</div></div>`;
+          } else {
+            const availKeys = [...new Set(allMkts.map(mk => mk.key).filter(Boolean))].join(', ') || Object.keys(hit).slice(0, 6).join(', ');
+            proplineHtmlMap[matchId] = `<span class="text-[#10B981]">PropLine conectado (${sportKey}) · Evento encontrado. <span class="text-[#A1A1AA] text-[10px]">Mercados: ${availKeys}</span></span>`;
+          }
         }
       } catch (err) {
         proplineHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PropLine: ${err.message}</span>`;
