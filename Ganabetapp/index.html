@@ -866,7 +866,7 @@
         { keys: ['germany - bundesliga', 'bundesliga · alemania'], slug: 'bundesliga' },
         { keys: ['france - ligue 1', 'ligue 1 · francia'], slug: 'ligue-1' },
         { keys: ['netherlands - eredivisie', 'eredivisie'], slug: 'eredivisie' },
-        { keys: ['portugal - primeira', 'primeira liga'], slug: 'primeira-liga' },
+        { keys: ['portugal - primeira', 'primeira liga'], slug: 'liga-portugal' },
         { keys: ['mexico - liga mx', 'liga mx'], slug: 'liga-mx' },
         { keys: ['turkey - super lig'], slug: 'super-lig' },
         { keys: ['saudi - pro league'], slug: 'saudi-pro-league' },
@@ -1012,9 +1012,21 @@
             if (isNaN(n)) return '--%';
             return `${(n <= 1 ? n * 100 : n).toFixed(1)}%`;
           };
-          const impH = m.ml?.homeOdd ? `${(100 / m.ml.homeOdd).toFixed(1)}%` : '--%';
-          const impD = m.ml?.drawOdd ? `${(100 / m.ml.drawOdd).toFixed(1)}%` : '--%';
-          const impA = m.ml?.awayOdd ? `${(100 / m.ml.awayOdd).toFixed(1)}%` : '--%';
+          const toNumPct = (v) => {
+            if (v === undefined || v === null || typeof v === 'object') return null;
+            const n = Number(v);
+            if (isNaN(n)) return null;
+            return n <= 1 ? n * 100 : n;
+          };
+          const cmpBadge = (iaRaw, odd) => {
+            const iaVal = toNumPct(iaRaw);
+            const impVal = odd ? (100 / Number(odd)) : null;
+            const iaTxt = iaVal !== null ? `${iaVal.toFixed(1)}%` : '--%';
+            const impTxt = impVal !== null ? `${impVal.toFixed(1)}%` : '--%';
+            if (iaVal === null || impVal === null) return `<strong class="text-[#FAFAFA]">${iaTxt}/${impTxt}</strong>`;
+            const cls = iaVal > impVal ? 'text-[#10B981]' : iaVal < impVal ? 'text-[#EF4444]' : 'text-[#FAFAFA]';
+            return `<strong class="${cls}">${iaTxt}/${impTxt}</strong>`;
+          };
           const mk = hit.markets || {};
           const pH = mk.match_result?.prob_home ?? hit.prob_home ?? mk['1x2']?.home;
           const pD = mk.match_result?.prob_draw ?? hit.prob_draw ?? mk['1x2']?.draw;
@@ -1033,7 +1045,7 @@
           bzzoiroHtmlMap[matchId] = `
             <div class="space-y-1 font-mono-num text-[11px]">
               <div class="text-[#10B981] font-bold">IA Bzzoiro · O1.5: ${fmtPct(pO15)} · O2.5: ${fmtPct(pO25)} · O3.5: ${fmtPct(pO35)} · BTTS: ${fmtPct(pBtts)}</div>
-              <div class="text-[#FAFAFA]">1X2 IA vs Mercado: <strong>${fmtPct(pH)}/${impH}</strong> · <strong>${fmtPct(pD)}/${impD}</strong> · <strong>${fmtPct(pA)}/${impA}</strong></div>
+              <div class="text-[#FAFAFA]">1X2 IA vs Mercado: ${cmpBadge(pH, m.ml?.homeOdd)} · ${cmpBadge(pD, m.ml?.drawOdd)} · ${cmpBadge(pA, m.ml?.awayOdd)}</div>
               <div class="text-[#A1A1AA]">xG: <strong class="text-[#3B82F6]">${xgH ?? '--'} - ${xgA ?? '--'}</strong> · Marcador prob.: <strong class="text-[#FAFAFA]">${likelyScore}</strong>${cT !== '--' ? ` · Córners: <strong class="text-[#3B82F6]">${cT}</strong> (${cH}-${cA})` : ''}</div>
               ${recs ? `<div class="text-[10px] text-[#3B82F6]">Recs: ${recs}</div>` : ''}
             </div>`;
