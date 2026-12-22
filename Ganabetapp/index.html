@@ -742,6 +742,7 @@
     // -------------------- PINNFEED & TOP LEAGUES --------------------
     function isTopLeague(leagueName) {
       const lg = String(leagueName || '').toLowerCase();
+      if (/\b(wales|welsh|northern ireland|scotland|women|u19|u20|u21|u23|reserve|youth)\b/.test(lg)) return false;
       const topKeys = [
         'premier league', 'la liga', 'laliga', 'serie a', 'bundesliga', 'ligue 1',
         'champions league', 'europa league', 'conference league', 'liga mx',
@@ -928,6 +929,28 @@
     }
 
     // -------------------- PROPLINE, BZZOIRO & MONTE CARLO --------------------
+    function getPropLineSportKey(m) {
+      const sp = String(m.sport || currentSport).toLowerCase();
+      const lg = String(m.league || '').toLowerCase();
+      if (sp.includes('basket') || lg.includes('nba')) return 'basketball_nba';
+      if (sp.includes('football') || lg.includes('nfl')) return 'americanfootball_nfl';
+      if (lg.includes('wales') || lg.includes('welsh')) return null;
+      if (lg.includes('premier league') || lg.includes('england - premier')) return 'soccer_epl';
+      if (lg.includes('la liga') || lg.includes('laliga') || lg.includes('spain - primera')) return 'soccer_spain_la_liga';
+      if (lg.includes('serie a') || lg.includes('italy - serie a')) return 'soccer_italy_serie_a';
+      if (lg.includes('bundesliga') || lg.includes('germany - bundesliga')) return 'soccer_germany_bundesliga';
+      if (lg.includes('ligue 1') || lg.includes('france - ligue 1')) return 'soccer_france_ligue_one';
+      if (lg.includes('champions league')) return 'soccer_uefa_champs_league';
+      if (lg.includes('europa league')) return 'soccer_uefa_europa_league';
+      if (lg.includes('liga mx') || lg.includes('mexico')) return 'soccer_mexico_ligamx';
+      if (lg.includes('mls') || lg.includes('usa - major')) return 'soccer_usa_mls';
+      if (lg.includes('eredivisie') || lg.includes('netherlands')) return 'soccer_netherlands_eredivisie';
+      if (lg.includes('primeira') || lg.includes('portugal')) return 'soccer_portugal_primeira_liga';
+      if (lg.includes('brasileirao') || lg.includes('brazil - serie a')) return 'soccer_brazil_campeonato';
+      if (lg.includes('championship')) return 'soccer_efl_champ';
+      return 'soccer_epl';
+    }
+
     async function loadPropLineForMatch(matchId) {
       const m = loadedMatches.find(x => String(x.id) === String(matchId));
       const box = document.getElementById(`propline-box-${matchId}`);
@@ -936,11 +959,16 @@
         box.innerHTML = `<span class="text-[#F59E0B]">Configura tu API Key de PropLine en APIs.</span>`;
         return;
       }
-      box.innerHTML = `<span class="text-[#A1A1AA]">Consultando PropLine (Córners / BTTS)...</span>`;
+      const sportKey = getPropLineSportKey(m);
+      if (!sportKey) {
+        box.innerHTML = `<span class="text-[#A1A1AA]">Liga no soportada en PropLine (${m.league}).</span>`;
+        return;
+      }
+      box.innerHTML = `<span class="text-[#A1A1AA]">Consultando PropLine (${sportKey})...</span>`;
       try {
-        const isNba = String(m.sport || currentSport).toLowerCase().includes('basket') || String(m.league).toLowerCase().includes('nba');
-        const path = isNba ? 'sports/basketball_nba/odds' : 'sports/soccer_epl/odds';
-        const markets = isNba ? 'h2h,spreads,totals' : 'total_corners,btts';
+        const isUS = sportKey.includes('nba') || sportKey.includes('nfl');
+        const path = `sports/${sportKey}/odds`;
+        const markets = isUS ? 'h2h,spreads,totals' : 'total_corners,btts';
         const url = `/api/propline?path=${encodeURIComponent(path)}&markets=${encodeURIComponent(markets)}&apiKey=${encodeURIComponent(apiKeys.propline)}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -948,7 +976,7 @@
         const events = Array.isArray(data) ? data : (data.events || data.data || data.results || []);
         const found = events.find(ev => teamNamesMatch(ev.home_team || ev.home || '', m.home) && teamNamesMatch(ev.away_team || ev.away || '', m.away));
         if (!found) {
-          box.innerHTML = `<span class="text-[#A1A1AA]">Sin momios de PropLine encontrados para este evento.</span>`;
+          box.innerHTML = `<span class="text-[#A1A1AA]">Sin momios de PropLine encontrados para este evento (${sportKey}).</span>`;
           return;
         }
         const evName = `${m.home} vs ${m.away}`.replace(/'/g, "\\'");
@@ -994,22 +1022,34 @@
           box.innerHTML = `<span class="text-[#A1A1AA]">Sin predicción ≥80% disponible en Bzzoiro para este partido.</span>`;
           return;
         }
-        const cH = found.expected_corners_home ?? found.corners_home ?? '--';
-        const cA = found.expected_corners_away ?? found.corners_away ?? '--';
-        const cT = found.expected_corners_total ?? found.corners_total ?? '--';
-        const o25 = found.prob_over_25 ?? found.over_25_prob ?? '--';
-        const btts = found.prob_btts ?? found.btts_prob ?? '--';
+        const pctFmt = (v) => {
+          if (v === undefined || v === null || v === '') return '--';
+          const n = Number(v);
+          if (isNaN(n)) return String(v);
+          return n > 0 && n <= 1 ? (n * 100).toFixed(1) : n.toFixed(1);
+        };
+        const probs = found.probabilities || found.prediction || {};
+        const cObj = found.corners || found.expected_corners || {};
+        const cH = found.expected_corners_home ?? found.corners_home ?? cObj.home ?? '--';
+        const cA = found.expected_corners_away ?? found.corners_away ?? cObj.away ?? '--';
+        const cT = found.expected_corners_total ?? found.corners_total ?? cObj.total ?? '--';
+        const o25 = pctFmt(found.prob_over_25 ?? found.over_25_prob ?? probs.over_25 ?? found.over25_probability);
+        const btts = pctFmt(found.prob_btts ?? found.btts_prob ?? probs.btts ?? found.btts_probability);
         const impH = m.ml?.homeOdd > 1 ? ((1 / m.ml.homeOdd) * 100).toFixed(1) : '--';
         const impD = m.ml?.drawOdd > 1 ? ((1 / m.ml.drawOdd) * 100).toFixed(1) : '--';
         const impA = m.ml?.awayOdd > 1 ? ((1 / m.ml.awayOdd) * 100).toFixed(1) : '--';
-        const aiH = found.prob_home ?? found.home_prob ?? '--';
-        const aiD = found.prob_draw ?? found.draw_prob ?? '--';
-        const aiA = found.prob_away ?? found.away_prob ?? '--';
+        const aiH = pctFmt(found.prob_home ?? found.home_prob ?? probs.home ?? found.home_win_prob);
+        const aiD = pctFmt(found.prob_draw ?? found.draw_prob ?? probs.draw ?? found.draw_prob_pct);
+        const aiA = pctFmt(found.prob_away ?? found.away_prob ?? probs.away ?? found.away_win_prob);
+        const conf = found.confidence ?? found.max_confidence ?? probs.confidence ?? '';
+        const allEmpty = o25 === '--' && btts === '--' && aiH === '--';
+        const debugKeys = allEmpty ? `<div class="text-[9px] text-[#F59E0B] break-all">Campos Bzzoiro: ${Object.keys(found).join(', ')}</div>` : '';
         box.innerHTML = `
           <div class="text-[11px] font-mono-num text-[#FAFAFA] space-y-1">
-            <div class="text-[#10B981] font-bold">IA Bzzoiro (≥80%) · O2.5: ${o25}% · BTTS: ${btts}%</div>
+            <div class="text-[#10B981] font-bold">IA Bzzoiro${conf ? ` (${pctFmt(conf)}%)` : ' (≥80%)'} · O2.5: ${o25}% · BTTS: ${btts}%</div>
             <div class="text-[#A1A1AA]">1X2 IA vs Mercado: <strong class="text-[#FAFAFA]">${aiH}%/${impH}%</strong> · <strong class="text-[#FAFAFA]">${aiD}%/${impD}%</strong> · <strong class="text-[#FAFAFA]">${aiA}%/${impA}%</strong></div>
             <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
+            ${debugKeys}
           </div>`;
       } catch (err) {
         box.innerHTML = `<span class="text-[#EF4444]">Error Bzzoiro: ${err.message}</span>`;
@@ -1075,6 +1115,7 @@
 
     function getFootballChartsSlug(leagueName) {
       const lg = String(leagueName || '').toLowerCase();
+      if (/\b(wales|welsh|northern ireland|scotland)\b/.test(lg)) return null;
       const map = [
         { keys: ['premier league', 'england - premier'], slug: 'premier' },
         { keys: ['championship', 'england - championship'], slug: 'championship' },
