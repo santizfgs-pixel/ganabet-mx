@@ -440,9 +440,9 @@
   </div>
 
   <!-- ==================== SHARE MODAL ==================== -->
-  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
-      <div class="bg-[#2563EB] px-4 py-3 flex items-center justify-between text-white">
+  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+      <div class="bg-[#2563EB] px-4 py-3 flex items-center justify-between text-white shrink-0">
         <h3 class="font-display uppercase text-lg font-bold tracking-wider">Comparte</h3>
         <div class="flex items-center gap-3">
           <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
@@ -455,13 +455,17 @@
           <button type="button" onclick="closeShareModal()" class="text-white/90 hover:text-white text-xl leading-none font-bold">&times;</button>
         </div>
       </div>
-      <div class="p-4 space-y-3">
+      <div class="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
         <div id="sharePreviewWrap" class="bg-[#2563EB] rounded-2xl p-2">
           <div id="sharePreview" class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num"></div>
         </div>
         <button type="button" onclick="shareTicketImage()" class="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider flex items-center justify-center gap-2 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12"/></svg>
           <span>Compartir imagen</span>
+        </button>
+      </div>
+    </div>
+  </div>
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div id="toast" class="fixed bottom-5 right-5 z-[60] max-w-sm bg-[#141416] border border-[#10B981] text-[#FAFAFA] px-4 py-2.5 rounded-xl shadow-2xl text-xs font-semibold opacity-0 pointer-events-none transition-opacity duration-200">
     <span id="toastText"></span>
@@ -1863,9 +1867,10 @@
             const aScore = Number(fx.away_score);
 
             if (!isNaN(hScore) && !isNaN(aScore) && fx.home_score !== null && fx.away_score !== null) {
+              const rawMin = String(fx.minute ?? '').replace(/'/g, '').trim();
               if (isDone) p.liveScore = `${hScore}-${aScore} ${st}`;
-              else if (st === 'HT') p.liveScore = `${hScore}-${aScore} · HT`;
-              else if (st === 'LIVE') p.liveScore = `${hScore}-${aScore} · ${fx.minute ? fx.minute + "'" : 'LIVE'}`;
+              else if (st === 'HT' || rawMin.toUpperCase() === 'HT') p.liveScore = `${hScore}-${aScore} · HT`;
+              else if (st === 'LIVE') p.liveScore = `${hScore}-${aScore} · ${rawMin ? rawMin + "'" : 'LIVE'}`;
               updatedCount++;
             }
 
@@ -1992,15 +1997,24 @@
         </div>
         <div class="space-y-1.5">
           <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
-          ${picks.map(p => `
+          ${picks.map(p => {
+            const ps = p.pickStatus || 'pending';
+            const isFinal = ps !== 'pending';
+            const pLbl = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : '';
+            const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : 'text-[#3B82F6]';
+            const scoreBadge = (isFinal && p.liveScore) ? ` <span class="text-[#3B82F6] font-bold">(${p.liveScore})</span>` : '';
+            return `
             <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
               <div class="min-w-0 flex-1 pr-1 break-words">
                 <div class="text-[#FAFAFA]">- ${translatePickSel(p.selection)}</div>
-                <div class="text-[10px] text-[#A1A1AA]">${p.event || ''}</div>
+                <div class="text-[10px] text-[#A1A1AA]">${p.event || ''}${scoreBadge}</div>
               </div>
-              <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
-            </div>
-          `).join('')}
+              <div class="text-right shrink-0">
+                <div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
+                ${pLbl ? `<div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
         </div>
         <div class="pt-2 border-t border-[#26262A] space-y-1 text-[11px]">
           <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${mask(t.stake)}</strong></div>
