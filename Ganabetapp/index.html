@@ -547,7 +547,8 @@
     function translateSelectionToEn(sel) {
       return String(sel || '')
         .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
-        .replace(/Empate\s*\(X\)/gi, 'Draw (X)');
+        .replace(/Empate\s*\(X\)/gi, 'Draw (X)')
+        .replace(/Córners/gi, 'Corners');
     }
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -1768,6 +1769,7 @@
       const statusTextColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
       const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
       const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
+      const isMultiEvent = uniqueEvents.length > 1;
       preview.innerHTML = `
         <div class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num">
           <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
@@ -1775,11 +1777,14 @@
             <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusTextColor}">${statusLabel}</strong></div>
           </div>
 
-          <div class="space-y-1.5">
+          <div class="space-y-2">
             <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
             ${picks.map(p => `
               <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
-                <div class="min-w-0 flex-1 pr-1 break-words">- ${translateSelectionToEn(p.selection)}</div>
+                <div class="min-w-0 flex-1 pr-1 break-words">
+                  <div>- ${translateSelectionToEn(p.selection)}</div>
+                  ${isMultiEvent && p.event ? `<div class="text-[10px] text-[#A1A1AA] pl-2.5">${p.event}</div>` : ''}
+                </div>
                 <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
               </div>
             `).join('')}
@@ -1794,7 +1799,7 @@
 
           <div class="border-t border-[#26262A] pt-2 text-[10px] text-[#A1A1AA] space-y-0.5 leading-snug">
             <div>Placed: ${created}</div>
-            ${uniqueEvents.length ? `<div class="break-words">Event: ${uniqueEvents.join(' · ')}</div>` : ''}
+            ${!isMultiEvent && uniqueEvents.length ? `<div class="break-words">Event: ${uniqueEvents[0]}</div>` : ''}
           </div>
         </div>
       `;
