@@ -277,6 +277,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <button id="autoSettleSoccerBtn" onclick="autoSettleSoccerTickets()" class="px-3 py-1.5 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Auto-liquidar / Actualizar en vivo</button>
           <button id="autoSettleApiSportsBtn" onclick="autoSettleWithApiSports()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#3B82F6] transition">API-SPORTS (En vivo / FT)</button>
+          <button id="autoSettleSportApiBtn" onclick="autoSettleWithSportApi()" class="px-3 py-1.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-xs font-display uppercase font-bold tracking-wider text-[#F59E0B] transition">SportAPI (147 ligas)</button>
           <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar Marcadores</button>
           <button id="toggleAllTicketsBtn" onclick="toggleAllTickets()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Expandir todos</button>
           <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#10B981] text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Exportar CSV</button>
@@ -1815,6 +1816,87 @@
         showToast(`Error API-SPORTS: ${err.message}`, 'error');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'API-SPORTS (En vivo / FT)'; }
+      }
+    }
+
+    async function autoSettleWithSportApi() {
+      const pending = appState.tickets.filter(t => t.status === 'pending');
+      if (pending.length === 0) return showToast('No hay tickets pendientes', 'warning');
+      if (!apiKeys.sportapi) { openApiModal(); return showToast('Configura tu API Key de SportAPI.ai en APIs', 'warning'); }
+
+      const btn = document.getElementById('autoSettleSportApiBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Consultando SportAPI...'; }
+
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const res = await fetch(`/api/sportapi?path=fixtures/date/${today}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const matches = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+
+        let updatedCount = 0;
+        let settledCount = 0;
+        const doneStatuses = new Set(['FT', 'AET', 'PENS', 'PEN']);
+
+        pending.forEach(t => {
+          let allResolved = true;
+          let anyLost = false;
+          let allPush = true;
+
+          (t.picks || []).forEach(p => {
+            if (p.pickStatus && p.pickStatus !== 'pending') {
+              if (p.pickStatus === 'lost') anyLost = true;
+              if (p.pickStatus !== 'push') allPush = false;
+              return;
+            }
+            const evParts = String(p.event || '').split(/\s+vs\s+/i);
+            const hName = evParts[0] || '', aName = evParts[1] || '';
+            const fx = matches.find(m =>
+              teamNamesMatch(m.home_team, hName) &&
+              teamNamesMatch(m.away_team, aName)
+            );
+            if (!fx) { allResolved = false; return; }
+
+            const st = String(fx.status || '').toUpperCase();
+            const isDone = doneStatuses.has(st);
+            const hScore = Number(fx.home_score);
+            const aScore = Number(fx.away_score);
+
+            if (!isNaN(hScore) && !isNaN(aScore) && fx.home_score !== null && fx.away_score !== null) {
+              if (isDone) p.liveScore = `${hScore}-${aScore} ${st}`;
+              else if (st === 'HT') p.liveScore = `${hScore}-${aScore} · HT`;
+              else if (st === 'LIVE') p.liveScore = `${hScore}-${aScore} · ${fx.minute ? fx.minute + "'" : 'LIVE'}`;
+              updatedCount++;
+            }
+
+            if (!isDone || isNaN(hScore) || isNaN(aScore)) { allResolved = false; return; }
+
+            const evalRes = evaluatePickFromScore(p, fx.home_team || hName, fx.away_team || aName, hScore, aScore);
+            if (!evalRes) { allResolved = false; return; }
+            p.pickStatus = evalRes;
+            if (evalRes === 'lost') anyLost = true;
+            if (evalRes !== 'push') allPush = false;
+          });
+
+          if (allResolved && (t.picks || []).length > 0) {
+            const finalStatus = anyLost ? 'lost' : allPush ? 'push' : 'won';
+            settleTicket(t.id, finalStatus);
+            settledCount++;
+          }
+        });
+
+        saveState();
+        renderTickets();
+        showToast(
+          updatedCount > 0
+            ? `SportAPI: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
+            : `Sin coincidencias en ${matches.length} partidos de hoy`,
+          updatedCount > 0 ? 'success' : 'warning'
+        );
+      } catch (err) {
+        showToast(`Error SportAPI: ${err.message}`, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'SportAPI (147 ligas)'; }
       }
     }
     function cashoutTicket(id) {
