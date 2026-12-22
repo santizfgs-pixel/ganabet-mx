@@ -1263,6 +1263,56 @@
       togglePick(matchId, 'corners', label, odd);
     }
 
+    // -------------------- MANUAL PICK --------------------
+    function toggleManualPickBox() {
+      const box = document.getElementById('manualPickBox');
+      const icon = document.getElementById('manualPickToggleIcon');
+      if (!box) return;
+      const isHidden = box.classList.toggle('hidden');
+      if (icon) icon.textContent = isHidden ? '+' : '−';
+    }
+
+    function updateManualPreview() {
+      const type = document.getElementById('manualOddsType')?.value || 'dec';
+      const raw = document.getElementById('manualOddsValue')?.value || '';
+      const tag = document.getElementById('manualPreviewTag');
+      if (!tag) return;
+      if (type === 'dec') {
+        const num = parseFloat(raw);
+        tag.textContent = (!isNaN(num) && num > 1) ? decimalToAmerican(num) : '--';
+      } else {
+        const dec = americanToDecimal(raw);
+        tag.textContent = dec ? dec.toFixed(2) : '--';
+      }
+    }
+
+    function addManualPick(e) {
+      if (e) e.preventDefault();
+      const event = document.getElementById('manualEvent')?.value.trim();
+      const league = document.getElementById('manualLeague')?.value.trim() || 'Manual';
+      const selection = document.getElementById('manualSelection')?.value.trim();
+      const type = document.getElementById('manualOddsType')?.value || 'dec';
+      const rawOdd = document.getElementById('manualOddsValue')?.value.trim();
+
+      if (!event || !selection || !rawOdd) return showToast('Completa evento, selección y momio', 'warning');
+      const odd = type === 'dec' ? parseFloat(rawOdd) : americanToDecimal(rawOdd);
+      if (!odd || isNaN(odd) || odd <= 1) return showToast('Momio inválido', 'error');
+
+      betSlip.push({
+        matchId: `manual_${Date.now()}`,
+        event,
+        league,
+        type: 'manual',
+        selection,
+        odd: Number(odd.toFixed(2))
+      });
+
+      document.getElementById('manualEvent').value = '';
+      document.getElementById('manualSelection').value = '';
+      updateBetSlipUI();
+      showToast('Pick manual agregado al boleto', 'success');
+    }
+
     // -------------------- RENDER MATCHES & BETSLIP --------------------
     function renderMatches() {
       const container = document.getElementById('matchesList');
