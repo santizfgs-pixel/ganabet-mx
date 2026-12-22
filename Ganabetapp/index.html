@@ -1016,22 +1016,26 @@
           const impD = m.ml?.drawOdd ? `${(100 / m.ml.drawOdd).toFixed(1)}%` : '--%';
           const impA = m.ml?.awayOdd ? `${(100 / m.ml.awayOdd).toFixed(1)}%` : '--%';
           const mk = hit.markets || {};
-          const pH = hit.prob_home ?? hit.home_win_prob ?? hit.probabilities?.home ?? mk['1x2']?.home ?? mk.match_result?.home ?? mk.home;
-          const pD = hit.prob_draw ?? hit.draw_prob ?? hit.probabilities?.draw ?? mk['1x2']?.draw ?? mk.match_result?.draw ?? mk.draw;
-          const pA = hit.prob_away ?? hit.away_win_prob ?? hit.probabilities?.away ?? mk['1x2']?.away ?? mk.match_result?.away ?? mk.away;
-          const pO25 = hit.prob_over_25 ?? hit.over_25_prob ?? hit.probabilities?.over_25 ?? mk.over_under_25?.over ?? mk.total_goals?.over_25 ?? mk.over_25;
-          const pBtts = hit.prob_btts ?? hit.btts_prob ?? hit.probabilities?.btts ?? mk.btts?.yes ?? mk.btts;
+          const pH = mk.match_result?.prob_home ?? hit.prob_home ?? mk['1x2']?.home;
+          const pD = mk.match_result?.prob_draw ?? hit.prob_draw ?? mk['1x2']?.draw;
+          const pA = mk.match_result?.prob_away ?? hit.prob_away ?? mk['1x2']?.away;
+          const pO15 = mk.over_under?.prob_over_15;
+          const pO25 = mk.over_under?.prob_over_25 ?? hit.prob_over_25;
+          const pO35 = mk.over_under?.prob_over_35;
+          const pBtts = mk.btts?.prob_yes ?? hit.prob_btts;
+          const xgH = mk.expected_goals?.home;
+          const xgA = mk.expected_goals?.away;
+          const likelyScore = mk.score?.most_likely || '--';
           const cH = hit.expected_corners_home ?? hit.corners?.home ?? mk.corners?.home ?? '--';
           const cA = hit.expected_corners_away ?? hit.corners?.away ?? mk.corners?.away ?? '--';
           const cT = hit.expected_corners_total ?? hit.corners?.total ?? mk.corners?.total ?? '--';
           const recs = Array.isArray(hit.recommendations) ? hit.recommendations.slice(0, 3).map(r => (typeof r === 'string' ? r : (r.market || r.pick || r.label || JSON.stringify(r)))).join(' · ') : '';
           bzzoiroHtmlMap[matchId] = `
             <div class="space-y-1 font-mono-num text-[11px]">
-              <div class="text-[#10B981] font-bold">IA Bzzoiro (≥80%) · O2.5: ${fmtPct(pO25)} · BTTS: ${fmtPct(pBtts)}</div>
+              <div class="text-[#10B981] font-bold">IA Bzzoiro · O1.5: ${fmtPct(pO15)} · O2.5: ${fmtPct(pO25)} · O3.5: ${fmtPct(pO35)} · BTTS: ${fmtPct(pBtts)}</div>
               <div class="text-[#FAFAFA]">1X2 IA vs Mercado: <strong>${fmtPct(pH)}/${impH}</strong> · <strong>${fmtPct(pD)}/${impD}</strong> · <strong>${fmtPct(pA)}/${impA}</strong></div>
-              <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
+              <div class="text-[#A1A1AA]">xG: <strong class="text-[#3B82F6]">${xgH ?? '--'} - ${xgA ?? '--'}</strong> · Marcador prob.: <strong class="text-[#FAFAFA]">${likelyScore}</strong>${cT !== '--' ? ` · Córners: <strong class="text-[#3B82F6]">${cT}</strong> (${cH}-${cA})` : ''}</div>
               ${recs ? `<div class="text-[10px] text-[#3B82F6]">Recs: ${recs}</div>` : ''}
-              ${(fmtPct(pH) === '--%' || fmtPct(pO25) === '--%' || fmtPct(pBtts) === '--%') ? `<div class="text-[10px] text-[#F59E0B] break-all">markets: ${JSON.stringify(mk).slice(0, 260)}</div>` : ''}
             </div>`;
         }
       } catch (err) {
