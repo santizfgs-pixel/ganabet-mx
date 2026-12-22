@@ -1014,20 +1014,23 @@
           const impH = m.ml?.homeOdd ? `${(100 / m.ml.homeOdd).toFixed(1)}%` : '--%';
           const impD = m.ml?.drawOdd ? `${(100 / m.ml.drawOdd).toFixed(1)}%` : '--%';
           const impA = m.ml?.awayOdd ? `${(100 / m.ml.awayOdd).toFixed(1)}%` : '--%';
-          const pH = hit.prob_home ?? hit.home_win_prob ?? hit.probabilities?.home;
-          const pD = hit.prob_draw ?? hit.draw_prob ?? hit.probabilities?.draw;
-          const pA = hit.prob_away ?? hit.away_win_prob ?? hit.probabilities?.away;
-          const pO25 = hit.prob_over_25 ?? hit.over_25_prob ?? hit.probabilities?.over_25;
-          const pBtts = hit.prob_btts ?? hit.btts_prob ?? hit.probabilities?.btts;
-          const cH = hit.expected_corners_home ?? hit.corners?.home ?? '--';
-          const cA = hit.expected_corners_away ?? hit.corners?.away ?? '--';
-          const cT = hit.expected_corners_total ?? hit.corners?.total ?? '--';
+          const mk = hit.markets || {};
+          const pH = hit.prob_home ?? hit.home_win_prob ?? hit.probabilities?.home ?? mk['1x2']?.home ?? mk.match_result?.home ?? mk.home;
+          const pD = hit.prob_draw ?? hit.draw_prob ?? hit.probabilities?.draw ?? mk['1x2']?.draw ?? mk.match_result?.draw ?? mk.draw;
+          const pA = hit.prob_away ?? hit.away_win_prob ?? hit.probabilities?.away ?? mk['1x2']?.away ?? mk.match_result?.away ?? mk.away;
+          const pO25 = hit.prob_over_25 ?? hit.over_25_prob ?? hit.probabilities?.over_25 ?? mk.over_under_25?.over ?? mk.total_goals?.over_25 ?? mk.over_25;
+          const pBtts = hit.prob_btts ?? hit.btts_prob ?? hit.probabilities?.btts ?? mk.btts?.yes ?? mk.btts;
+          const cH = hit.expected_corners_home ?? hit.corners?.home ?? mk.corners?.home ?? '--';
+          const cA = hit.expected_corners_away ?? hit.corners?.away ?? mk.corners?.away ?? '--';
+          const cT = hit.expected_corners_total ?? hit.corners?.total ?? mk.corners?.total ?? '--';
+          const recs = Array.isArray(hit.recommendations) ? hit.recommendations.slice(0, 3).map(r => (typeof r === 'string' ? r : (r.market || r.pick || r.label || JSON.stringify(r)))).join(' · ') : '';
           bzzoiroHtmlMap[matchId] = `
             <div class="space-y-1 font-mono-num text-[11px]">
               <div class="text-[#10B981] font-bold">IA Bzzoiro (≥80%) · O2.5: ${fmtPct(pO25)} · BTTS: ${fmtPct(pBtts)}</div>
               <div class="text-[#FAFAFA]">1X2 IA vs Mercado: <strong>${fmtPct(pH)}/${impH}</strong> · <strong>${fmtPct(pD)}/${impD}</strong> · <strong>${fmtPct(pA)}/${impA}</strong></div>
               <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
-              ${(pH === undefined && pO25 === undefined && pBtts === undefined) ? `<div class="text-[10px] text-[#F59E0B] break-all">Campos Bzzoiro: ${Object.keys(hit).join(', ')}</div>` : ''}
+              ${recs ? `<div class="text-[10px] text-[#3B82F6]">Recs: ${recs}</div>` : ''}
+              ${(pH === undefined && pO25 === undefined && pBtts === undefined && !recs) ? `<div class="text-[10px] text-[#F59E0B] break-all">markets: ${JSON.stringify(mk).slice(0, 180)}</div>` : ''}
             </div>`;
         }
       } catch (err) {
@@ -1061,18 +1064,24 @@
           const allMkts = bms.flatMap(b => Array.isArray(b.markets) ? b.markets : []);
           const cornersMkt = allMkts.find(mk => String(mk.key || '').includes('corner'));
           const bttsMkt = allMkts.find(mk => String(mk.key || '').includes('btts'));
+          const normPropOdd = (raw) => {
+            const n = Number(raw);
+            if (!raw || isNaN(n) || n === 0) return 1.9;
+            if (n < 0 || n >= 100) return americanToDecimal(n) || 1.9;
+            return n;
+          };
           const btns = [];
           if (cornersMkt && Array.isArray(cornersMkt.outcomes)) {
             cornersMkt.outcomes.forEach(o => {
               const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Córners`;
-              const odd = Number(o.price) || 1.9;
+              const odd = normPropOdd(o.price);
               btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
             });
           }
           if (bttsMkt && Array.isArray(bttsMkt.outcomes)) {
             bttsMkt.outcomes.forEach(o => {
               const lbl = `BTTS ${o.name}`;
-              const odd = Number(o.price) || 1.9;
+              const odd = normPropOdd(o.price);
               btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
             });
           }
