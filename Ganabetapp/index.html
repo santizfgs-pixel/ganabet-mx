@@ -344,7 +344,7 @@
   </main>
 
   <!-- ==================== FLOATING BOLETO PILL (BOTTOM-LEFT) ==================== -->
-  <button id="floatingBoletoPill" onclick="toggleFloatingViewer()" class="fixed bottom-5 left-4 sm:left-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#3B82F6] hover:bg-blue-500 text-white shadow-2xl border border-blue-400/40 transition">
+  <button id="floatingBoletoPill" onclick="toggleFloatingViewer()" class="hidden fixed bottom-5 left-4 sm:left-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#3B82F6] hover:bg-blue-500 text-white shadow-2xl border border-blue-400/40 transition">
     <span class="font-display uppercase text-sm font-bold tracking-wider">Boleto</span>
     <span id="pillCount" class="font-mono-num text-xs font-bold px-1.5 py-0.5 rounded-full bg-white text-[#0A0A0A]">0</span>
     <span id="pillOdds" class="font-mono-num text-xs font-bold text-blue-100">--</span>
@@ -544,6 +544,11 @@
     let liveScoresMap = {};
 
     // -------------------- HELPERS --------------------
+    function translateSelectionToEn(sel) {
+      return String(sel || '')
+        .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
+        .replace(/Empate\s*\(X\)/gi, 'Draw (X)');
+    }
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
       return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : String(Math.round(-100 / (dec - 1)));
@@ -995,7 +1000,6 @@
       const box = document.getElementById(`montecarlo-box-${matchId}`);
       if (!m || !box) return;
 
-      // Estimar goles esperados (lambda) a partir de momios implícitos sin vig
       const pH = m.ml?.homeOdd > 1 ? 1 / m.ml.homeOdd : 0.45;
       const pD = m.ml?.drawOdd > 1 ? 1 / m.ml.drawOdd : 0.25;
       const pA = m.ml?.awayOdd > 1 ? 1 / m.ml.awayOdd : 0.30;
@@ -1061,7 +1065,6 @@
       let aRow = null;
       let diag = [];
 
-      // 1) Football Charts (4.ª API, caché 6h)
       const fcSlug = getFootballChartsSlug(m.league);
       if (apiKeys.footballcharts && fcSlug) {
         const fcKey = `${CACHE_PREFIX}footballcharts_${fcSlug}`;
@@ -1125,7 +1128,6 @@
         }
       }
 
-      // 2) Respaldo SportAPI
       if (!hRow && !aRow && apiKeys.sportapi) {
         const cacheKey = `${CACHE_PREFIX}standings_all`;
         let allRows = [];
@@ -1176,7 +1178,6 @@
         }
       }
 
-      // Respaldo automático con API-SPORTS para ligas principales si SportAPI no trae tabla
       if (!hRow && !aRow && apiKeys.apisports) {
         const lg = String(m.league || '').toLowerCase();
         const leagueMap = [
@@ -1365,11 +1366,11 @@
           <div class="mt-3 pt-3 border-t border-[#26262A] grid grid-cols-1 sm:grid-cols-2 gap-3">
             ${isSoccer ? `
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
-                <div class="font-display uppercase text-[11px] font-bold tracking-wider text-[#A1A1AA]">Empate & Doble Oportunidad</div>
+                <div class="font-display uppercase text-[11px] font-bold tracking-wider text-[#A1A1AA]">Draw & Double Chance</div>
                 <div class="grid grid-cols-3 gap-1.5">
-                  ${m.ml.drawOdd ? `<button type="button" onclick="selectPick('${m.id}','ml_d','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Empate (X)',${m.ml.drawOdd},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'ml_d') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">X</div><div class="text-xs font-mono-num font-bold">${formatOdd(m.ml.drawOdd)}</div></button>` : ''}
-                  ${dc1X ? `<button type="button" onclick="selectPick('${m.id}','dc_1x','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Doble Oport. 1X',${dc1X},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'dc_1x') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">1X</div><div class="text-xs font-mono-num font-bold">${formatOdd(dc1X)}</div></button>` : ''}
-                  ${dcX2 ? `<button type="button" onclick="selectPick('${m.id}','dc_x2','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Doble Oport. X2',${dcX2},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'dc_x2') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">X2</div><div class="text-xs font-mono-num font-bold">${formatOdd(dcX2)}</div></button>` : ''}
+                  ${m.ml.drawOdd ? `<button type="button" onclick="selectPick('${m.id}','ml_d','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Draw (X)',${m.ml.drawOdd},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'ml_d') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">X</div><div class="text-xs font-mono-num font-bold">${formatOdd(m.ml.drawOdd)}</div></button>` : ''}
+                  ${dc1X ? `<button type="button" onclick="selectPick('${m.id}','dc_1x','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Double Chance 1X',${dc1X},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'dc_1x') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">1X</div><div class="text-xs font-mono-num font-bold">${formatOdd(dc1X)}</div></button>` : ''}
+                  ${dcX2 ? `<button type="button" onclick="selectPick('${m.id}','dc_x2','${evName.replace(/'/g, "\\'")}','${m.league.replace(/'/g, "\\'")}','Double Chance X2',${dcX2},'${m.sport || currentSport}')" class="odd-cell rounded-lg py-1.5 text-center ${isSelected(m.id, 'dc_x2') ? 'selected' : ''}"><div class="text-[9px] text-[#A1A1AA]">X2</div><div class="text-xs font-mono-num font-bold">${formatOdd(dcX2)}</div></button>` : ''}
                 </div>
               </div>
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
@@ -1505,11 +1506,26 @@
 
     function updateBetSlipUI() {
       const comb = getCombinedOdds();
+      const pill = document.getElementById('floatingBoletoPill');
+      if (pill) {
+        pill.classList.toggle('hidden', betSlip.length === 0);
+      }
+      if (betSlip.length === 0 && floatingViewerOpen && floatingActiveTab === 'boleto') {
+        closeFloatingViewer();
+      }
       document.getElementById('pillCount').textContent = betSlip.length;
       document.getElementById('ftabCount').textContent = betSlip.length;
       document.getElementById('pillOdds').textContent = comb > 1 ? formatOdd(comb) : '--';
       document.getElementById('pillStake').textContent = formatMoney(stakeValue);
       if (floatingViewerOpen) renderFloatingBody();
+    }
+
+    function clearBetSlip() {
+      betSlip = [];
+      closeFloatingViewer();
+      renderMatches();
+      updateBetSlipUI();
+      showToast('Boleto limpio', 'warning');
     }
 
     function toggleFloatingViewer() {
@@ -1597,7 +1613,7 @@
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs space-y-1">
               <div class="flex justify-between items-start gap-2">
                 <div class="min-w-0">
-                  <div class="font-semibold text-[#FAFAFA] truncate">${p.selection}</div>
+                  <div class="font-semibold text-[#FAFAFA] truncate">${translateSelectionToEn(p.selection)}</div>
                   <div class="text-[10px] text-[#A1A1AA] truncate">${p.event}</div>
                 </div>
                 <button type="button" onclick="removeSlipPick(${i})" class="text-[#EF4444] font-bold px-1">×</button>
@@ -1609,6 +1625,10 @@
             </div>
           `).join('')}
         </div>
+        <button type="button" onclick="clearBetSlip()" class="w-full py-2 px-3 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] border border-[#3F3F46] text-[#FAFAFA] text-xs font-bold flex items-center justify-center gap-2 transition">
+          <span>Limpiar todo</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        </button>
         <div class="pt-2 border-t border-[#26262A] space-y-2">
           <div class="flex items-center justify-between text-xs">
             <span class="text-[#A1A1AA]">Momio total (${betSlip.length > 1 ? 'Parlay' : 'Simple'})</span>
@@ -1682,7 +1702,6 @@
         .filter(p => (p.pickStatus || 'pending') === 'won')
         .reduce((acc, p) => acc * (Number(p.odd || p.odds) || 1), 1);
       const rawVal = Number(t.stake || 0) * wonOddProduct;
-      // Descuento ligero (~8%) simulando margen de casa en Cash Out
       const suggested = wonOddProduct > 1 ? rawVal * 0.92 : rawVal * 0.90;
       return Number(Math.min(Number(t.potentialReturn || suggested), suggested).toFixed(2));
     }
@@ -1753,7 +1772,7 @@
           <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
             <div class="flex items-center justify-between gap-2">
               <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-display uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${statusLabel}</span>
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[10px] font-mono-num leading-none uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${statusLabel}</span>
             </div>
             <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="text-[#FAFAFA]">${statusLabel}</strong></div>
           </div>
@@ -1762,7 +1781,7 @@
             <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
             ${picks.map(p => `
               <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
-                <div class="min-w-0 flex-1 pr-1 break-words">- ${p.selection}</div>
+                <div class="min-w-0 flex-1 pr-1 break-words">- ${translateSelectionToEn(p.selection)}</div>
                 <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
               </div>
             `).join('')}
@@ -1801,6 +1820,18 @@
       }, 'image/png');
     }
 
+    function setTicketFilter(filter) {
+      ticketFilter = filter;
+      ['all', 'pending', 'won', 'lost', 'push'].forEach(f => {
+        const btn = document.getElementById(`tf-${f}`);
+        if (!btn) return;
+        btn.className = f === filter
+          ? 'px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#3B82F6] text-white transition'
+          : `px-3.5 py-1.5 rounded-full text-xs font-display uppercase font-bold tracking-wider bg-[#141416] border border-[#26262A] ${f === 'won' ? 'text-[#22C55E]' : f === 'lost' ? 'text-[#EF4444]' : f === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]'} transition`;
+      });
+      renderTickets();
+    }
+
     function renderTickets() {
       const grid = document.getElementById('ticketsGrid');
       if (!grid) return;
@@ -1829,20 +1860,18 @@
 
         return `
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden">
-          <!-- Cabecera limpia estilo recibo (clic para minimizar / expandir) -->
           <button type="button" onclick="toggleTicketExpand('${t.id}')" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#1C1C1F]/60 transition border-b border-[#26262A]">
             <div>
               <div class="font-mono-num text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
               <div class="text-[11px] text-[#A1A1AA]">Status: <span class="text-[#FAFAFA] font-semibold">${statusLabel}</span> · ${typeLabel}</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span class="px-2.5 py-0.5 rounded-full border text-[10px] font-display uppercase font-bold tracking-wider ${badgeCls}">${statusLabel}</span>
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full border text-[10px] font-mono-num leading-none uppercase font-bold ${badgeCls}">${statusLabel}</span>
               <span class="text-[#A1A1AA] text-xs font-bold">${isExpanded ? '−' : '+'}</span>
             </div>
           </button>
 
           ${isExpanded ? `
-          <!-- Lista de picks limpia -->
           <div class="px-4 pt-2.5 pb-1">
             <div class="font-display uppercase text-xs font-bold tracking-wider text-[#FAFAFA]">${typeLabel}</div>
           </div>
@@ -1850,12 +1879,12 @@
             ${picks.map((p, idx) => {
               const ps = p.pickStatus || 'pending';
               const pColor = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
-              const pLabel = ps === 'won' ? 'GANADA' : ps === 'lost' ? 'PERDIDA' : ps === 'push' ? 'PUSH' : 'PEND.';
+              const pLabel = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : 'PEND.';
               return `
               <div class="px-4 py-2 space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <div class="text-xs font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
+                    <div class="text-xs font-semibold text-[#FAFAFA] break-words">- ${translateSelectionToEn(p.selection)}</div>
                     <div class="text-[10px] text-[#A1A1AA] break-words flex flex-wrap items-center gap-1.5">
                       <span>${p.event}</span>
                       ${p.score ? `<strong class="text-[#FAFAFA] font-mono-num">${p.score}</strong>` : ''}
@@ -1879,7 +1908,6 @@
             }).join('')}
           </div>
 
-          <!-- Pie tipo recibo -->
           <div class="px-4 py-3 bg-[#0A0A0A]/60 border-t border-[#26262A] space-y-1 text-xs font-mono-num">
             <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${formatMoney(t.stake)}</strong></div>
             <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${formatMoney(toWin)}</strong></div>
@@ -1891,7 +1919,6 @@
             </div>
           </div>
 
-          <!-- Caja Cashout desplegable -->
           ${t.status === 'pending' ? `
           <div id="cashout-box-${t.id}" class="hidden px-4 py-2.5 bg-[#1C1C1F] border-t border-[#26262A] space-y-2">
             <div class="flex items-center justify-between text-[11px] font-mono-num">
@@ -1904,7 +1931,6 @@
             </div>
           </div>` : ''}
 
-          <!-- Acciones -->
           <div class="px-4 py-2.5 border-t border-[#26262A] flex flex-wrap gap-1.5">
             <button type="button" onclick="openShareModal('${t.id}')" class="flex-1 py-1 rounded-lg bg-[#3B82F6]/15 text-[#3B82F6] text-[10px] font-display uppercase font-bold whitespace-nowrap">Compartir</button>
             ${t.status === 'pending' ? `<button type="button" onclick="cashoutTicketPrompt('${t.id}')" class="flex-1 py-1 rounded-lg bg-[#F59E0B]/15 text-[#F59E0B] text-[10px] font-display uppercase font-bold whitespace-nowrap">Cash Out</button>` : ''}
@@ -1975,7 +2001,7 @@
           return 'push';
         }
       }
-      if (sel.includes('empate')) return hGoals === aGoals ? 'won' : 'lost';
+      if (sel.includes('empate') || sel.includes('draw')) return hGoals === aGoals ? 'won' : 'lost';
       if (sel.includes('1x')) return hGoals >= aGoals ? 'won' : 'lost';
       if (sel.includes('x2')) return aGoals >= hGoals ? 'won' : 'lost';
       if (sel.includes('(ml)')) {
@@ -1998,7 +2024,6 @@
       let lastApiError = '';
 
       try {
-        // 1) SportAPI (3.ª API): consulta hoy y ayer en paralelo
         if (apiKeys.sportapi) {
           const todayStr = new Date().toISOString().slice(0, 10);
           const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -2043,7 +2068,6 @@
           }
         }
 
-        // 2) API-SPORTS (respaldo)
         if (!onlySportApi && apiKeys.apisports && allTodayMatches.length === 0) {
           const todayStr = new Date().toISOString().slice(0, 10);
           const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -2096,7 +2120,6 @@
         }
 
         if (!finishedMatches.length && !allTodayMatches.length) {
-          // Respaldo: marcar LIVE en el ticket usando la hora de inicio de cartelera
           let markedLive = 0;
           pending.forEach(t => {
             t.picks.forEach(p => {
@@ -2227,7 +2250,6 @@
         }
       });
 
-      // Desglose Simple vs Parlay
       const typeBox = document.getElementById('statsByType');
       if (typeBox) {
         const groups = { Simple: [], Parlay: [] };
@@ -2255,7 +2277,6 @@
         }).join('');
       }
 
-      // Desglose por Liga
       const leagueBox = document.getElementById('statsByLeague');
       if (leagueBox) {
         const byLg = {};
