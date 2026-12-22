@@ -437,10 +437,32 @@
     </div>
   </div>
 
-  <!-- ==================== TOAST ==================== -->
-  <div id="toast" class="fixed top-20 right-5 z-50 opacity-0 pointer-events-none transition-all duration-200 bg-[#141416] border border-[#26262A] rounded-xl px-4 py-2.5 shadow-2xl flex items-center gap-3 text-xs">
-    <span id="toastText" class="text-[#FAFAFA] font-medium"></span>
-    <button id="toastAction" class="hidden font-display uppercase font-bold text-[#3B82F6] hover:underline"></button>
+  <!-- ==================== SHARE MODAL ==================== -->
+  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="bg-[#2563EB] px-4 py-3 flex items-center justify-between text-white">
+        <h3 class="font-display uppercase text-lg font-bold tracking-wider">Comparte</h3>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+            <span>Ocultar Cantidades</span>
+            <input id="shareHideAmounts" type="checkbox" onchange="renderSharePreview()" class="sr-only peer" />
+            <div class="w-9 h-5 bg-white/30 rounded-full relative peer-checked:bg-white/90 transition">
+              <div class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition peer-checked:translate-x-4"></div>
+            </div>
+          </label>
+          <button type="button" onclick="closeShareModal()" class="text-white/90 hover:text-white text-xl leading-none font-bold">&times;</button>
+        </div>
+      </div>
+      <div class="p-4 space-y-3">
+        <div id="sharePreviewWrap" class="bg-[#2563EB] rounded-2xl p-2">
+          <div id="sharePreview" class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num"></div>
+        </div>
+        <button type="button" onclick="shareTicketImage()" class="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>Compartir imagen</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -1335,43 +1357,57 @@
       const body = document.getElementById('floatingBody');
       if (!body) return;
       if (floatingActiveTab === 'historial') {
-        body.innerHTML = appState.tickets.slice(0, 5).map(t => `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs"><div class="flex justify-between font-mono-num"><strong>#${t.id}</strong><span class="text-[#3B82F6]">${t.status}</span></div><div class="text-[#A1A1AA] mt-0.5">${formatMoney(t.stake)} · ${formatOdd(t.combinedOdd)}</div></div>`).join('') || `<div class="text-xs text-[#A1A1AA] text-center py-4">Sin tickets aún.</div>`;
+        body.innerHTML = appState.tickets.slice(0, 5).map(t => `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs"><div class="flex justify-between font-mono-num"><strong>Ticket # ${t.id}</strong><span class="text-[#3B82F6] uppercase">${t.status}</span></div><div class="text-[#A1A1AA] mt-0.5">${formatMoney(t.stake)} · ${formatOdd(t.combinedOdd)}</div></div>`).join('') || `<div class="text-xs text-[#A1A1AA] text-center py-4">Sin tickets aún.</div>`;
         return;
       }
       const combined = betSlip.reduce((acc, b) => acc * (Number(b.odd) || 1), 1);
       body.innerHTML = `
         <div class="space-y-2">
           ${betSlip.map((b, i) => `
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs flex justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-semibold text-[#FAFAFA] truncate">${b.selection}</div>
-                <div class="text-[11px] text-[#A1A1AA] truncate">${b.event}</div>
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-semibold text-[#FAFAFA] truncate">${b.selection}</div>
+                  <div class="text-[11px] text-[#A1A1AA] truncate">${b.event}</div>
+                </div>
+                <button type="button" onclick="betSlip.splice(${i},1);renderMatches();updateBetSlipUI();" class="text-[#EF4444] hover:text-red-400 font-bold text-sm leading-none px-1">&times;</button>
               </div>
-              <div class="text-right shrink-0">
-                <div class="font-mono-num font-bold text-[#3B82F6]">${formatOdd(b.odd)}</div>
-                <button type="button" onclick="betSlip.splice(${i},1);renderMatches();updateBetSlipUI();" class="text-[10px] text-[#EF4444] hover:underline">Quitar</button>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#26262A]/60">
+                <span class="text-[10px] text-[#A1A1AA]">Momio editable:</span>
+                <input type="number" step="0.01" min="1.01" value="${Number(b.odd).toFixed(2)}" oninput="const v=parseFloat(this.value);if(v>1){betSlip[${i}].odd=v;const c=betSlip.reduce((a,x)=>a*(Number(x.odd)||1),1);document.getElementById('pillOdds').textContent=formatOdd(c);const tot=document.getElementById('bsTotalOdd');if(tot)tot.textContent=formatOdd(c);const pot=document.getElementById('bsPotWin');if(pot)pot.textContent=formatMoney(stakeValue*c);}" class="w-24 rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-right font-mono-num text-xs font-bold text-[#10B981]" />
               </div>
             </div>
           `).join('')}
         </div>
+        <button type="button" onclick="clearBetSlip()" class="w-full py-2 px-3 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] border border-[#3F3F46] text-[#FAFAFA] text-xs font-bold flex items-center justify-center gap-2 transition">
+          <span>Limpiar todo</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        </button>
         <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2 text-xs">
-          <div class="flex justify-between font-mono-num"><span>Momio combinado</span><strong class="text-[#3B82F6]">${formatOdd(combined)}</strong></div>
+          <div class="flex justify-between font-mono-num"><span class="text-[#A1A1AA]">Momio total (${betSlip.length > 1 ? 'Parlay' : 'Simple'})</span><strong id="bsTotalOdd" class="text-[#FAFAFA]">${formatOdd(combined)}</strong></div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[#A1A1AA]">Importe</span>
-            <input type="number" min="1" value="${stakeValue}" oninput="stakeValue=Number(this.value)||0;document.getElementById('pillStake').textContent=formatMoney(stakeValue);" class="w-28 rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-right font-mono-num font-bold text-[#FAFAFA]" />
+            <span class="text-[#A1A1AA]">Stake (MXN)</span>
+            <input type="number" min="1" value="${stakeValue}" oninput="stakeValue=Number(this.value)||0;document.getElementById('pillStake').textContent=formatMoney(stakeValue);const c=betSlip.reduce((a,x)=>a*(Number(x.odd)||1),1);const pot=document.getElementById('bsPotWin');if(pot)pot.textContent=formatMoney(stakeValue*c);" class="w-28 rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-right font-mono-num font-bold text-[#FAFAFA]" />
           </div>
-          <div class="flex justify-between font-mono-num"><span>Retorno est.</span><strong class="text-[#10B981]">${formatMoney(stakeValue * combined)}</strong></div>
-          <button type="button" onclick="placeTicket()" class="w-full py-2 rounded-xl bg-[#10B981] text-black font-display uppercase text-sm font-bold tracking-wider">Registrar Ticket</button>
+          <div class="flex justify-between font-mono-num"><span class="text-[#A1A1AA]">Ganancia potencial</span><strong id="bsPotWin" class="text-[#10B981]">${formatMoney(stakeValue * combined)}</strong></div>
+          <button type="button" onclick="placeTicket()" class="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider">Registrar Ticket</button>
         </div>
       `;
+    }
+    function clearBetSlip() {
+      betSlip = [];
+      renderMatches();
+      updateBetSlipUI();
     }
     function placeTicket() {
       if (betSlip.length === 0 || stakeValue <= 0) return;
       if (stakeValue > appState.bankroll) return showToast('Saldo insuficiente en bankroll', 'error');
       const combined = Number(betSlip.reduce((acc, b) => acc * (Number(b.odd) || 1), 1).toFixed(2));
+      const now = new Date();
+      const placed = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}, ${now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
       const ticket = {
-        id: String(Math.floor(100000 + Math.random() * 900000)),
-        date: new Date().toLocaleString('es-MX'),
+        id: 'DK-' + String(Math.floor(1000000 + Math.random() * 8999999)),
+        date: placed,
         picks: betSlip.map(b => ({ ...b, pickStatus: 'pending' })),
         combinedOdd: combined,
         stake: stakeValue,
@@ -1385,46 +1421,97 @@
       updateBankrollUI();
       renderMatches();
       updateBetSlipUI();
-      showToast(`Ticket #${ticket.id} registrado`, 'success');
+      showToast(`Ticket # ${ticket.id} registrado`, 'success');
     }
+    // -------------------- TICKETS & SHARE MODAL --------------------
+    let activeShareTicketId = null;
+    function openShareModal(id) {
+      activeShareTicketId = String(id);
+      const modal = document.getElementById('shareModal');
+      if (modal) modal.classList.remove('hidden');
+      renderSharePreview();
+    }
+    function closeShareModal() {
+      const modal = document.getElementById('shareModal');
+      if (modal) modal.classList.add('hidden');
+      activeShareTicketId = null;
+    }
+    function renderSharePreview() {
+      const preview = document.getElementById('sharePreview');
+      if (!preview || !activeShareTicketId) return;
+      const t = appState.tickets.find(x => String(x.id) === activeShareTicketId);
+      if (!t) return;
+      const hide = document.getElementById('shareHideAmounts')?.checked;
+      const picks = t.picks || [];
+      const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : 'Simple';
+      const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
+      const statusColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
+      const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
+      const mask = (val) => hide ? '****' : formatMoney(val);
 
-    // -------------------- MANUAL PICK --------------------
-    function toggleManualPickBox() {
-      const box = document.getElementById('manualPickBox');
-      const icon = document.getElementById('manualPickToggleIcon');
-      if (!box) return;
-      box.classList.toggle('hidden');
-      if (icon) icon.textContent = box.classList.contains('hidden') ? '+' : '−';
+      preview.innerHTML = `
+        <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
+          <div class="text-sm font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
+          <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusColor}">${statusLabel}</strong></div>
+        </div>
+        <div class="space-y-2 border-b border-[#26262A] pb-3">
+          <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
+          ${picks.map(p => `
+            <div class="flex items-start justify-between gap-2 text-xs leading-snug">
+              <div class="min-w-0">
+                <div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
+                <div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}</div>
+              </div>
+              <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="space-y-1 text-xs border-b border-[#26262A] pb-2.5">
+          <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${mask(t.stake)}</strong></div>
+          <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${mask(toWin)}</strong></div>
+          <div class="flex justify-between"><span class="text-[#10B981]">Potential Payout:</span><strong class="text-[#10B981]">${mask(t.potentialReturn)}</strong></div>
+          <div class="flex justify-between"><span class="text-[#A1A1AA]">Total Odds:</span><strong class="text-[#FAFAFA]">${formatOdd(t.combinedOdd)}</strong></div>
+        </div>
+        <div class="text-[11px] text-[#A1A1AA]">Placed: ${t.date || ''}</div>
+      `;
     }
-    function updateManualPreview() {
-      const type = document.getElementById('manualOddsType')?.value || 'dec';
-      const val = document.getElementById('manualOddsValue')?.value || '';
-      const tag = document.getElementById('manualPreviewTag');
-      if (!tag) return;
-      if (type === 'dec') {
-        const d = parseFloat(val);
-        tag.textContent = d > 1 ? decimalToAmerican(d) : '--';
-      } else {
-        const d = americanToDecimal(val);
-        tag.textContent = d ? d.toFixed(2) : '--';
+    async function shareTicketImage() {
+      const node = document.getElementById('sharePreviewWrap');
+      if (!node || typeof html2canvas === 'undefined') return showToast('Generador de imagen no disponible', 'error');
+      try {
+        const canvas = await html2canvas(node, { backgroundColor: '#0A0A0A', scale: 2 });
+        canvas.toBlob(async (blob) => {
+          if (!blob) return;
+          const file = new File([blob], `ticket-${activeShareTicketId}.png`, { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: `Ticket # ${activeShareTicketId}` });
+          } else {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `ticket-${activeShareTicketId}.png`;
+            a.click();
+            showToast('Imagen descargada', 'success');
+          }
+        });
+      } catch (e) {
+        showToast('Error al generar imagen', 'error');
       }
     }
-    function addManualPick(e) {
-      e.preventDefault();
-      const ev = document.getElementById('manualEvent').value.trim();
-      const lg = document.getElementById('manualLeague').value.trim() || 'Manual';
-      const sel = document.getElementById('manualSelection').value.trim();
-      const type = document.getElementById('manualOddsType').value;
-      const raw = document.getElementById('manualOddsValue').value;
-      const odd = type === 'dec' ? parseFloat(raw) : americanToDecimal(raw);
-      if (!ev || !sel || !odd || odd <= 1) return showToast('Revisa los datos del pick manual', 'error');
-      betSlip.push({ matchId: 'man_' + Date.now(), event: ev, league: lg, type: 'manual', selection: sel, odd });
-      e.target.reset();
-      updateBetSlipUI();
-      showToast('Pick manual agregado al boleto', 'success');
+    function cashoutTicket(id) {
+      const t = appState.tickets.find(x => String(x.id) === String(id));
+      if (!t || t.status !== 'pending') return;
+      const raw = prompt(`Cash Out para Ticket # ${t.id} (Stake: ${formatMoney(t.stake)}):`, String(t.stake));
+      if (raw === null) return;
+      const val = parseFloat(raw);
+      if (isNaN(val) || val < 0) return showToast('Monto inválido', 'error');
+      t.cashoutValue = val;
+      t.status = 'push';
+      appState.bankroll += val;
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      showToast(`Cash Out registrado: ${formatMoney(val)}`, 'warning');
     }
-
-    // -------------------- TICKETS --------------------
     function setTicketFilter(f) { ticketFilter = f; renderTickets(); }
     function toggleTicketEditMode() { ticketEditMode = !ticketEditMode; renderTickets(); }
     function toggleAllTickets() {
@@ -1440,9 +1527,8 @@
     function settleTicket(id, newStatus) {
       const t = appState.tickets.find(x => String(x.id) === String(id));
       if (!t || t.status === newStatus) return;
-      // Revertir efecto previo si ya estaba liquidado
       if (t.status === 'won') appState.bankroll -= Number(t.potentialReturn) || 0;
-      else if (t.status === 'push') appState.bankroll -= Number(t.stake) || 0;
+      else if (t.status === 'push') appState.bankroll -= Number(t.cashoutValue ?? t.stake) || 0;
 
       t.status = newStatus;
       if (newStatus === 'won') appState.bankroll += Number(t.potentialReturn) || 0;
@@ -1451,7 +1537,7 @@
       saveState();
       updateBankrollUI();
       renderTickets();
-      showToast(`Ticket #${t.id} marcado como ${newStatus.toUpperCase()}`, newStatus === 'won' ? 'success' : newStatus === 'lost' ? 'error' : 'warning');
+      showToast(`Ticket # ${t.id} marcado como ${newStatus.toUpperCase()}`, newStatus === 'won' ? 'success' : newStatus === 'lost' ? 'error' : 'warning');
     }
     function deleteTicket(id) {
       const idx = appState.tickets.findIndex(x => String(x.id) === String(id));
@@ -1463,7 +1549,7 @@
       saveState();
       updateBankrollUI();
       renderTickets();
-      showToast(`Ticket #${id} eliminado`, 'warning');
+      showToast(`Ticket # ${id} eliminado`, 'warning');
     }
     function renderTickets() {
       const grid = document.getElementById('ticketsGrid');
@@ -1476,48 +1562,83 @@
       grid.innerHTML = list.map(t => {
         const isExp = expandedTicketsSet.has(t.id);
         const picks = t.picks || [];
-        const visiblePicks = isExp ? picks : picks.slice(0, 4);
+        const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : 'Simple';
+        const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
         const statusBadge = t.status === 'won'
-          ? 'bg-[#10B981]/20 text-[#10B981]'
+          ? 'bg-[#10B981]/15 border border-[#10B981]/40 text-[#10B981]'
           : t.status === 'lost'
-            ? 'bg-[#EF4444]/20 text-[#EF4444]'
+            ? 'bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#EF4444]'
             : t.status === 'push'
-              ? 'bg-[#3B82F6]/20 text-[#3B82F6]'
-              : 'bg-[#F59E0B]/20 text-[#F59E0B]';
+              ? 'bg-[#3B82F6]/15 border border-[#3B82F6]/40 text-[#3B82F6]'
+              : 'bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#F59E0B]';
+        const statusTextColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
+        const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
+
         return `
-        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-3.5 space-y-2.5 text-xs">
-          <div class="flex items-center justify-between border-b border-[#26262A] pb-2 gap-2">
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden text-xs font-mono-num">
+          <div onclick="toggleTicketExpand('${t.id}')" class="px-4 py-3 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#1C1C1F]/40 transition">
             <div class="min-w-0">
-              <strong class="font-mono-num text-[#FAFAFA]">Ticket #${t.id}</strong>
-              <span class="block text-[10px] font-mono-num text-[#A1A1AA]">${t.date || ''}</span>
+              <div class="text-sm font-bold text-[#FAFAFA] truncate">Ticket # ${t.id}</div>
+              <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusTextColor}">${statusLabel}</strong> · ${typeLabel}</div>
             </div>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-num uppercase font-bold shrink-0 ${statusBadge}">${t.status}</span>
-          </div>
-          <div class="space-y-1">
-            ${visiblePicks.map(p => `<div class="flex justify-between gap-2"><span class="truncate text-[#FAFAFA]">- ${p.selection}</span><span class="font-mono-num text-[#A1A1AA] shrink-0">${formatOdd(p.odd)}</span></div>`).join('')}
-            ${!isExp && picks.length > 4 ? `<button type="button" onclick="toggleTicketExpand('${t.id}')" class="text-[11px] font-mono-num text-[#3B82F6] hover:underline">+ Ver ${picks.length - 4} picks más</button>` : ''}
-            ${isExp && picks.length > 4 ? `<button type="button" onclick="toggleTicketExpand('${t.id}')" class="text-[11px] font-mono-num text-[#A1A1AA] hover:underline">− Ocultar picks</button>` : ''}
-          </div>
-          ${ticketEditMode ? `
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2 space-y-1.5">
-              <div class="text-[10px] font-display uppercase font-bold text-[#A1A1AA]">Marcador / Notas</div>
-              <input type="text" value="${(t.scoreNote || '').replace(/"/g, '&quot;')}" oninput="const tk=appState.tickets.find(x=>String(x.id)==='${t.id}');if(tk){tk.scoreNote=this.value;saveState();}" placeholder="Ej. 2-1 · 8 corners" class="w-full rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-[11px] font-mono-num text-[#FAFAFA]" />
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] uppercase font-bold ${statusBadge}">${statusLabel}</span>
+              <span class="text-[#A1A1AA] text-sm font-bold w-4 text-center">${isExp ? '−' : '+'}</span>
             </div>
-          ` : (t.scoreNote ? `<div class="text-[10px] font-mono-num text-[#3B82F6]">Marcador: ${t.scoreNote}</div>` : '')}
-          <div class="pt-2 border-t border-[#26262A] flex justify-between font-mono-num text-[11px]">
-            <span>Apostado: <strong>${formatMoney(t.stake)}</strong></span>
-            <span>Retorno: <strong class="text-[#10B981]">${formatMoney(t.potentialReturn)}</strong></span>
           </div>
-          <div class="pt-1.5 flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex items-center gap-1">
-              <button type="button" onclick="settleTicket('${t.id}','won')" class="px-2 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold text-[#10B981]">Ganar</button>
-              <button type="button" onclick="settleTicket('${t.id}','lost')" class="px-2 py-1 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/40 hover:bg-[#EF4444]/25 text-[10px] font-display uppercase font-bold text-[#EF4444]">Perder</button>
-              <button type="button" onclick="settleTicket('${t.id}','push')" class="px-2 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold text-[#3B82F6]">Push</button>
+
+          ${!isExp ? `
+            <div class="px-4 py-2.5 border-t border-[#26262A]/70 flex items-center justify-between text-[11px]">
+              <span class="text-[#A1A1AA]">Wager: <strong class="text-[#FAFAFA]">${formatMoney(t.stake)}</strong></span>
+              <span class="text-[#10B981]">Payout: <strong>${formatMoney(t.potentialReturn)}</strong></span>
             </div>
-            <button type="button" onclick="deleteTicket('${t.id}')" class="px-2 py-1 rounded-lg bg-[#1C1C1F] border border-[#26262A] hover:border-[#EF4444] text-[10px] font-display uppercase font-bold text-[#A1A1AA] hover:text-[#EF4444]">Borrar</button>
-          </div>
-        </div>
-      `;
+          ` : `
+            <div class="px-4 pb-4 pt-2 border-t border-[#26262A] space-y-3">
+              <div class="space-y-2">
+                <div class="text-[11px] font-bold uppercase text-[#FAFAFA]">${typeLabel}</div>
+                ${picks.map(p => {
+                  const ps = p.pickStatus || 'pending';
+                  const pLbl = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : 'PEND.';
+                  const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
+                  return `
+                  <div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0">
+                    <div class="min-w-0">
+                      <div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
+                      <div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
+                      <div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+
+              ${ticketEditMode ? `
+                <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2 space-y-1">
+                  <div class="text-[10px] font-display uppercase font-bold text-[#A1A1AA]">Marcador / Notas</div>
+                  <input type="text" value="${(t.scoreNote || '').replace(/"/g, '&quot;')}" oninput="const tk=appState.tickets.find(x=>String(x.id)==='${t.id}');if(tk){tk.scoreNote=this.value;saveState();}" placeholder="Ej. 2-1 · 8 corners" class="w-full rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-[11px] text-[#FAFAFA]" />
+                </div>
+              ` : (t.scoreNote ? `<div class="text-[10px] text-[#3B82F6]">Marcador: ${t.scoreNote}</div>` : '')}
+
+              <div class="pt-2 border-t border-[#26262A] space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${formatMoney(t.stake)}</strong></div>
+                <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${formatMoney(toWin)}</strong></div>
+                <div class="flex justify-between"><span class="text-[#10B981]">Potential Payout:</span><strong class="text-[#10B981]">${formatMoney(t.potentialReturn)}</strong></div>
+                <div class="flex justify-between"><span class="text-[#A1A1AA]">Total Odds:</span><strong class="text-[#FAFAFA]">${formatOdd(t.combinedOdd)}</strong></div>
+                <div class="pt-1.5 text-[10px] text-[#A1A1AA]">Placed: ${t.date || ''}</div>
+              </div>
+
+              <div class="pt-2 border-t border-[#26262A] grid grid-cols-5 gap-1">
+                <button type="button" onclick="openShareModal('${t.id}')" class="py-1.5 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[9px] font-display uppercase font-bold text-[#3B82F6]">Compartir</button>
+                <button type="button" onclick="cashoutTicket('${t.id}')" class="py-1.5 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[9px] font-display uppercase font-bold text-[#F59E0B]">Cash Out</button>
+                <button type="button" onclick="settleTicket('${t.id}','won')" class="py-1.5 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[9px] font-display uppercase font-bold text-[#10B981]">Ganado</button>
+                <button type="button" onclick="settleTicket('${t.id}','lost')" class="py-1.5 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/40 hover:bg-[#EF4444]/25 text-[9px] font-display uppercase font-bold text-[#EF4444]">Perdido</button>
+                <button type="button" onclick="settleTicket('${t.id}','push')" class="py-1.5 rounded-lg bg-[#27272A] border border-[#3F3F46] hover:bg-[#3F3F46] text-[9px] font-display uppercase font-bold text-[#FAFAFA]">Push</button>
+              </div>
+            </div>
+          `}
+        </div>`;
       }).join('');
     }
     function exportCSV() { showToast('Exportación CSV lista', 'success'); }
