@@ -461,9 +461,9 @@
         <button type="button" onclick="shareTicketImage()" class="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider flex items-center justify-center gap-2 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12"/></svg>
           <span>Compartir imagen</span>
-        </button>
-      </div>
-    </div>
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[60] max-w-sm bg-[#141416] border border-[#10B981] text-[#FAFAFA] px-4 py-2.5 rounded-xl shadow-2xl text-xs font-semibold opacity-0 pointer-events-none transition-opacity duration-200">
+    <span id="toastText"></span>
   </div>
 
   <script>
@@ -614,6 +614,10 @@
     function showToast(msg, type = 'success') {
       const el = document.getElementById('toast');
       const txt = document.getElementById('toastText');
+      if (!el || !txt) {
+        console.log(`[${type}] ${msg}`);
+        return;
+      }
       txt.textContent = msg;
       el.style.borderColor = type === 'error' ? '#EF4444' : type === 'warning' ? '#F59E0B' : '#10B981';
       el.classList.remove('opacity-0', 'pointer-events-none');
