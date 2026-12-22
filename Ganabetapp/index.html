@@ -2002,7 +2002,7 @@
             const isFinal = ps !== 'pending';
             const pLbl = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : '';
             const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : 'text-[#3B82F6]';
-            const scoreBadge = (isFinal && p.liveScore) ? ` <span class="text-[#3B82F6] font-bold">(${p.liveScore})</span>` : '';
+            const scoreBadge = (isFinal && p.liveScore) ? ` <span class="text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : '';
             return `
             <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
               <div class="min-w-0 flex-1 pr-1 break-words">
@@ -2105,7 +2105,7 @@
                   <div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0">
                     <div class="min-w-0">
                       <div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div>
-                      <div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold">(${p.liveScore})</span>` : ''}</div>
+                      <div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div>
                     </div>
                     <div class="text-right shrink-0">
                       <div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
