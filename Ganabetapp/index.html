@@ -1432,6 +1432,39 @@
       else appState.tickets.forEach(t => expandedTicketsSet.add(t.id));
       renderTickets();
     }
+    function toggleTicketExpand(id) {
+      if (expandedTicketsSet.has(id)) expandedTicketsSet.delete(id);
+      else expandedTicketsSet.add(id);
+      renderTickets();
+    }
+    function settleTicket(id, newStatus) {
+      const t = appState.tickets.find(x => String(x.id) === String(id));
+      if (!t || t.status === newStatus) return;
+      // Revertir efecto previo si ya estaba liquidado
+      if (t.status === 'won') appState.bankroll -= Number(t.potentialReturn) || 0;
+      else if (t.status === 'push') appState.bankroll -= Number(t.stake) || 0;
+
+      t.status = newStatus;
+      if (newStatus === 'won') appState.bankroll += Number(t.potentialReturn) || 0;
+      else if (newStatus === 'push') appState.bankroll += Number(t.stake) || 0;
+
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      showToast(`Ticket #${t.id} marcado como ${newStatus.toUpperCase()}`, newStatus === 'won' ? 'success' : newStatus === 'lost' ? 'error' : 'warning');
+    }
+    function deleteTicket(id) {
+      const idx = appState.tickets.findIndex(x => String(x.id) === String(id));
+      if (idx < 0) return;
+      const t = appState.tickets[idx];
+      if (t.status === 'pending') appState.bankroll += Number(t.stake) || 0;
+      else if (t.status === 'won') appState.bankroll -= Number(t.potentialReturn) || 0;
+      appState.tickets.splice(idx, 1);
+      saveState();
+      updateBankrollUI();
+      renderTickets();
+      showToast(`Ticket #${id} eliminado`, 'warning');
+    }
     function renderTickets() {
       const grid = document.getElementById('ticketsGrid');
       if (!grid) return;
@@ -1440,21 +1473,52 @@
         grid.innerHTML = `<div class="col-span-full bg-[#141416] border border-[#26262A] rounded-2xl p-8 text-center text-xs text-[#A1A1AA]">No hay tickets en este filtro.</div>`;
         return;
       }
-      grid.innerHTML = list.map(t => `
+      grid.innerHTML = list.map(t => {
+        const isExp = expandedTicketsSet.has(t.id);
+        const picks = t.picks || [];
+        const visiblePicks = isExp ? picks : picks.slice(0, 4);
+        const statusBadge = t.status === 'won'
+          ? 'bg-[#10B981]/20 text-[#10B981]'
+          : t.status === 'lost'
+            ? 'bg-[#EF4444]/20 text-[#EF4444]'
+            : t.status === 'push'
+              ? 'bg-[#3B82F6]/20 text-[#3B82F6]'
+              : 'bg-[#F59E0B]/20 text-[#F59E0B]';
+        return `
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-3.5 space-y-2.5 text-xs">
-          <div class="flex items-center justify-between border-b border-[#26262A] pb-2">
-            <strong class="font-mono-num text-[#FAFAFA]">Ticket #${t.id}</strong>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-num uppercase font-bold ${t.status === 'won' ? 'bg-[#10B981]/20 text-[#10B981]' : t.status === 'lost' ? 'bg-[#EF4444]/20 text-[#EF4444]' : 'bg-[#F59E0B]/20 text-[#F59E0B]'}">${t.status}</span>
+          <div class="flex items-center justify-between border-b border-[#26262A] pb-2 gap-2">
+            <div class="min-w-0">
+              <strong class="font-mono-num text-[#FAFAFA]">Ticket #${t.id}</strong>
+              <span class="block text-[10px] font-mono-num text-[#A1A1AA]">${t.date || ''}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-num uppercase font-bold shrink-0 ${statusBadge}">${t.status}</span>
           </div>
           <div class="space-y-1">
-            ${(t.picks || []).map(p => `<div class="flex justify-between gap-2"><span class="truncate text-[#FAFAFA]">- ${p.selection}</span><span class="font-mono-num text-[#A1A1AA]">${formatOdd(p.odd)}</span></div>`).join('')}
+            ${visiblePicks.map(p => `<div class="flex justify-between gap-2"><span class="truncate text-[#FAFAFA]">- ${p.selection}</span><span class="font-mono-num text-[#A1A1AA] shrink-0">${formatOdd(p.odd)}</span></div>`).join('')}
+            ${!isExp && picks.length > 4 ? `<button type="button" onclick="toggleTicketExpand('${t.id}')" class="text-[11px] font-mono-num text-[#3B82F6] hover:underline">+ Ver ${picks.length - 4} picks más</button>` : ''}
+            ${isExp && picks.length > 4 ? `<button type="button" onclick="toggleTicketExpand('${t.id}')" class="text-[11px] font-mono-num text-[#A1A1AA] hover:underline">− Ocultar picks</button>` : ''}
           </div>
+          ${ticketEditMode ? `
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2 space-y-1.5">
+              <div class="text-[10px] font-display uppercase font-bold text-[#A1A1AA]">Marcador / Notas</div>
+              <input type="text" value="${(t.scoreNote || '').replace(/"/g, '&quot;')}" oninput="const tk=appState.tickets.find(x=>String(x.id)==='${t.id}');if(tk){tk.scoreNote=this.value;saveState();}" placeholder="Ej. 2-1 · 8 corners" class="w-full rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-[11px] font-mono-num text-[#FAFAFA]" />
+            </div>
+          ` : (t.scoreNote ? `<div class="text-[10px] font-mono-num text-[#3B82F6]">Marcador: ${t.scoreNote}</div>` : '')}
           <div class="pt-2 border-t border-[#26262A] flex justify-between font-mono-num text-[11px]">
             <span>Apostado: <strong>${formatMoney(t.stake)}</strong></span>
             <span>Retorno: <strong class="text-[#10B981]">${formatMoney(t.potentialReturn)}</strong></span>
           </div>
+          <div class="pt-1.5 flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="settleTicket('${t.id}','won')" class="px-2 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold text-[#10B981]">Ganar</button>
+              <button type="button" onclick="settleTicket('${t.id}','lost')" class="px-2 py-1 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/40 hover:bg-[#EF4444]/25 text-[10px] font-display uppercase font-bold text-[#EF4444]">Perder</button>
+              <button type="button" onclick="settleTicket('${t.id}','push')" class="px-2 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold text-[#3B82F6]">Push</button>
+            </div>
+            <button type="button" onclick="deleteTicket('${t.id}')" class="px-2 py-1 rounded-lg bg-[#1C1C1F] border border-[#26262A] hover:border-[#EF4444] text-[10px] font-display uppercase font-bold text-[#A1A1AA] hover:text-[#EF4444]">Borrar</button>
+          </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
     function exportCSV() { showToast('Exportación CSV lista', 'success'); }
     function resetSimulation() {
