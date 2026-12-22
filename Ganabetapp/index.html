@@ -1720,13 +1720,14 @@
       const statusColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
       const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
       const mask = (val) => hideAmounts ? '••••' : formatMoney(val);
+      const placedText = t.date || t.placedAt || t.createdAt || (t.timestamp ? new Date(t.timestamp).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ', ' + new Date(t.timestamp).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '--');
+      const translatePickSel = (sel) => String(sel || '')
+        .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
+        .replace(/Empate\s*\(X\)/gi, 'Draw (X)');
 
       preview.innerHTML = `
         <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
-            <span class="px-2 py-0.5 rounded-full text-[9px] uppercase font-bold ${statusColor} bg-white/5">${statusLabel}</span>
-          </div>
+          <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
           <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusColor}">${statusLabel}</strong></div>
         </div>
         <div class="space-y-1.5">
@@ -1734,7 +1735,7 @@
           ${picks.map(p => `
             <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
               <div class="min-w-0 flex-1 pr-1 break-words">
-                <div class="text-[#FAFAFA]">- ${p.selection}</div>
+                <div class="text-[#FAFAFA]">- ${translatePickSel(p.selection)}</div>
                 <div class="text-[10px] text-[#A1A1AA]">${p.event || ''}</div>
               </div>
               <span class="font-bold shrink-0 text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</span>
@@ -1746,7 +1747,7 @@
           <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${mask(toWin)}</strong></div>
           <div class="flex justify-between"><span class="text-[#10B981]">Potential Payout:</span><strong class="text-[#10B981]">${mask(t.potentialReturn)}</strong></div>
           <div class="flex justify-between"><span class="text-[#A1A1AA]">Total Odds:</span><strong class="text-[#FAFAFA]">${formatOdd(t.combinedOdd)}</strong></div>
-          <div class="pt-1.5 text-[10px] text-[#A1A1AA]">Placed: ${t.date || ''}</div>
+          <div class="pt-1.5 text-[10px] text-[#A1A1AA]">Placed: ${placedText}</div>
         </div>
       `;
     }
