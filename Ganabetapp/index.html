@@ -233,43 +233,51 @@
         <div id="matchesList" class="divide-y divide-[#26262A]"></div>
       </div>
 
-      <!-- Manual Pick Entry -->
-      <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4 sm:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 class="font-display uppercase text-lg font-bold tracking-wide text-[#FAFAFA]">Ingreso Manual de Pick</h3>
-          <span class="text-[11px] text-[#A1A1AA]">Conversión automática <strong class="text-[#3B82F6] font-mono-num">DEC ↔ AME</strong></span>
-        </div>
-        <form onsubmit="addManualPick(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div class="sm:col-span-4">
-            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Evento *</label>
-            <input id="manualEvent" type="text" required placeholder="Ej. América vs Chivas" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+      <!-- Manual Pick Entry (Collapsible) -->
+      <div class="bg-[#141416] border border-[#26262A] rounded-2xl overflow-hidden">
+        <button type="button" onclick="toggleManualPick()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#1C1C1F]/60 transition">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
+            <h3 class="font-display uppercase text-base font-bold tracking-wide text-[#FAFAFA]">Ingreso Manual de Pick</h3>
           </div>
-          <div class="sm:col-span-2">
-            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Liga</label>
-            <input id="manualLeague" type="text" value="Liga MX" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+          <div class="flex items-center gap-2">
+            <span class="hidden sm:inline text-[11px] text-[#A1A1AA]">Conversión automática <strong class="text-[#3B82F6] font-mono-num">DEC ↔ AME</strong></span>
+            <span id="manualPickToggleLabel" class="font-display uppercase text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30">+ Pick manual</span>
           </div>
-          <div class="sm:col-span-3">
-            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Selección / Mercado *</label>
-            <input id="manualSelection" type="text" required placeholder="Ej. Over 2.5 goles" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
-          </div>
-          <div class="sm:col-span-1">
-            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Tipo</label>
-            <select id="manualOddsType" onchange="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-2 py-2 text-xs font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
-              <option value="dec">DEC</option>
-              <option value="ame">AME</option>
-            </select>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Momio *</label>
-            <div class="relative">
-              <input id="manualOddsValue" type="text" required value="1.85" oninput="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 pr-14 text-xs font-mono-num font-bold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
-              <span id="manualPreviewTag" class="absolute right-2 top-2 text-[10px] font-mono-num text-[#10B981]">-118</span>
+        </button>
+        <div id="manualPickContainer" class="hidden p-4 sm:p-5 border-t border-[#26262A]">
+          <form onsubmit="addManualPick(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-4">
+              <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Evento *</label>
+              <input id="manualEvent" type="text" required placeholder="Ej. América vs Chivas" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
             </div>
-          </div>
-          <div class="sm:col-span-12 flex justify-end">
-            <button type="submit" class="px-5 py-2 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Agregar al Boleto</button>
-          </div>
-        </form>
+            <div class="sm:col-span-2">
+              <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Liga</label>
+              <input id="manualLeague" type="text" value="Liga MX" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Selección / Mercado *</label>
+              <input id="manualSelection" type="text" required placeholder="Ej. Over 2.5 goles" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+            </div>
+            <div class="sm:col-span-1">
+              <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Tipo</label>
+              <select id="manualOddsType" onchange="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-2 py-2 text-xs font-mono-num text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]">
+                <option value="dec">DEC</option>
+                <option value="ame">AME</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-display uppercase text-[11px] font-bold text-[#A1A1AA] mb-1">Momio *</label>
+              <div class="relative">
+                <input id="manualOddsValue" type="text" required value="1.85" oninput="updateManualPreview()" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 pr-14 text-xs font-mono-num font-bold text-[#FAFAFA] focus:outline-none focus:border-[#3B82F6]" />
+                <span id="manualPreviewTag" class="absolute right-2 top-2 text-[10px] font-mono-num text-[#10B981]">-118</span>
+              </div>
+            </div>
+            <div class="sm:col-span-12 flex justify-end">
+              <button type="submit" class="px-5 py-2 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Agregar al Boleto</button>
+            </div>
+          </form>
+        </div>
       </div>
     </section>
 
@@ -329,15 +337,23 @@
         </div>
       </div>
 
-      <!-- Desglose Simple vs Parlay y por Liga -->
+      <!-- Desglose Avanzado -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
-          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Simple vs Parlay</h3>
+          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Por Tamaño (Simple / Doble / Triple / 4+)</h3>
           <div id="statsByType" class="space-y-2 text-xs font-mono-num"></div>
         </div>
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
           <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Rendimiento por Liga</h3>
           <div id="statsByLeague" class="space-y-2 text-xs font-mono-num max-h-[260px] overflow-y-auto pr-1"></div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Por Mercado Individual (Cada Pick)</h3>
+          <div id="statsByMarket" class="space-y-2 text-xs font-mono-num"></div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <h3 class="font-display uppercase text-base font-bold text-[#FAFAFA] mb-3">Rango de Momios</h3>
+          <div id="statsByOddsRange" class="space-y-2 text-xs font-mono-num"></div>
         </div>
       </div>
     </section>
@@ -370,12 +386,12 @@
 
   <!-- ==================== API MODAL ==================== -->
   <div id="apiModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-md overflow-hidden">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-md overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
         <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA]">Configuración de APIs</h3>
         <button onclick="closeApiModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
       </div>
-      <div class="p-4 space-y-3">
+      <div class="p-4 space-y-3 overflow-y-auto">
         <div>
           <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">1.ª API · PinnFeed Key (Momios Principales)</label>
           <input id="inputPinnFeedKey" type="text" placeholder="ps_live_..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
@@ -406,6 +422,22 @@
           <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
             <span>200 req/día gratis · 98 ligas</span>
             <button type="button" onclick="clearCache('footballcharts')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">5.ª API · PropLine Key (NBA / NFL / Córners / BTTS)</label>
+          <input id="inputPropLineKey" type="text" placeholder="42ace6db..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
+            <span>1,000 req/día gratis · Tiempo real</span>
+            <button type="button" onclick="clearCache('propline')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">6.ª API · Bzzoiro Token (IA ≥80% + Córners)</label>
+          <input id="inputBzzoiroKey" type="text" placeholder="85266f19..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
+            <span>7,500 req/día gratis · Predicciones ML</span>
+            <button type="button" onclick="clearCache('bzzoiro')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
           </div>
         </div>
         <button onclick="saveApiKeys()" class="w-full py-2.5 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Guardar Claves</button>
@@ -474,7 +506,9 @@
       pinnfeed: 'ps_live_wMnBQtVg8o5xKkBS0aBXVuPpTyVcNFIS4Uggs7QxWnw',
       apisports: 'ad5c9116292b058345b0609cea7b8da0',
       sportapi: '',
-      footballcharts: 'fc_suFKnaKMzQTws9bPlJDT7pFldLJ6hbJz'
+      footballcharts: 'fc_suFKnaKMzQTws9bPlJDT7pFldLJ6hbJz',
+      propline: '42ace6db2569d3aa3eaf94f38c65c095',
+      bzzoiro: '85266f193d8d9fd483e711df8120fde586b619c5'
     };
 
     const SPORT_LABELS = {
@@ -528,7 +562,7 @@
     let currentSport = 'soccer';
     let loadedMatches = [];
     let betSlip = [];
-    let betType = 'single'; // 'single' | 'parlay'
+    let betType = 'single';
     let stakeValue = 100;
     let ticketFilter = 'all';
     let openLadder = null;
@@ -688,6 +722,10 @@
       if (saInput) saInput.value = apiKeys.sportapi || '';
       const fcInput = document.getElementById('inputFootballChartsKey');
       if (fcInput) fcInput.value = apiKeys.footballcharts || '';
+      const plInput = document.getElementById('inputPropLineKey');
+      if (plInput) plInput.value = apiKeys.propline || '';
+      const bzInput = document.getElementById('inputBzzoiroKey');
+      if (bzInput) bzInput.value = apiKeys.bzzoiro || '';
       document.getElementById('apiModal').classList.remove('hidden');
     }
     function closeApiModal() { document.getElementById('apiModal').classList.add('hidden'); }
@@ -699,6 +737,10 @@
       if (saInput) apiKeys.sportapi = saInput.value.trim();
       const fcInput = document.getElementById('inputFootballChartsKey');
       if (fcInput) apiKeys.footballcharts = fcInput.value.trim();
+      const plInput = document.getElementById('inputPropLineKey');
+      if (plInput) apiKeys.propline = plInput.value.trim();
+      const bzInput = document.getElementById('inputBzzoiroKey');
+      if (bzInput) apiKeys.bzzoiro = bzInput.value.trim();
       localStorage.setItem(KEYS_STORAGE, JSON.stringify(apiKeys));
       closeApiModal();
       showToast('Claves guardadas', 'success');
@@ -1056,6 +1098,60 @@
         </div>`;
     }
 
+    async function loadBzzoiroForMatch(matchId) {
+      const m = loadedMatches.find(x => String(x.id) === String(matchId));
+      const box = document.getElementById(`bzzoiro-box-${matchId}`);
+      if (!m || !box) return;
+      if (!apiKeys.bzzoiro) {
+        box.innerHTML = `<span class="text-[#F59E0B]">Configura tu Token de Bzzoiro en APIs.</span>`;
+        return;
+      }
+      const cacheKey = `${CACHE_PREFIX}bzzoiro_preds`;
+      let preds = [];
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Date.now() - (parsed.ts || 0) < 3 * 60 * 60 * 1000 && Array.isArray(parsed.rows)) preds = parsed.rows;
+        }
+      } catch (e) {}
+
+      if (preds.length === 0) {
+        box.innerHTML = `<span class="text-[#A1A1AA]">Consultando IA Bzzoiro (confianza ≥80%)...</span>`;
+        try {
+          const res = await fetch(`/api/bzzoiro?path=${encodeURIComponent('predictions/')}&apiKey=${encodeURIComponent(apiKeys.bzzoiro)}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          preds = Array.isArray(data) ? data : (data.results || data.data || []);
+          try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), rows: preds })); } catch (e) {}
+        } catch (err) {
+          box.innerHTML = `<span class="text-[#EF4444]">Error Bzzoiro: ${err.message}</span>`;
+          return;
+        }
+      }
+
+      const found = preds.find(p => {
+        const h = p.home_team || p.event?.home_team || p.home || '';
+        const a = p.away_team || p.event?.away_team || p.away || '';
+        return teamNamesMatch(h, m.home) && teamNamesMatch(a, m.away);
+      });
+
+      if (!found) {
+        box.innerHTML = `<span class="text-[#A1A1AA]">Sin predicción ≥80% disponible en Bzzoiro para este partido.</span>`;
+        return;
+      }
+      const cH = found.expected_corners_home ?? found.corners_home ?? '--';
+      const cA = found.expected_corners_away ?? found.corners_away ?? '--';
+      const cT = found.expected_corners_total ?? found.corners_total ?? '--';
+      const o25 = found.prob_over_25 ?? found.over_25_prob ?? '--';
+      const btts = found.prob_btts ?? found.btts_prob ?? '--';
+      box.innerHTML = `
+        <div class="text-[11px] font-mono-num text-[#FAFAFA] space-y-1">
+          <div class="text-[#10B981] font-bold">IA Bzzoiro (≥80%) · O2.5: ${o25}% · BTTS: ${btts}%</div>
+          <div class="text-[#A1A1AA]">Córners esp.: <strong class="text-[#3B82F6]">${cT}</strong> (${cH} - ${cA})</div>
+        </div>`;
+    }
+
     async function loadStandingsForMatch(matchId) {
       const m = loadedMatches.find(x => String(x.id) === String(matchId));
       if (!m) return;
@@ -1398,6 +1494,10 @@
                 <div id="montecarlo-box-${m.id}" class="text-[11px] text-[#A1A1AA] flex-1 min-w-[200px]">Simulación Monte Carlo (probabilidades 1X2 y Over 2.5).</div>
                 <button type="button" onclick="runMonteCarloForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold text-[#10B981] transition">Simular MC</button>
               </div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+                <div id="bzzoiro-box-${m.id}" class="text-[11px] text-[#A1A1AA] flex-1 min-w-[200px]">Predicción IA Bzzoiro (≥80% confianza + córners esperados).</div>
+                <button type="button" onclick="loadBzzoiroForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold text-[#F59E0B] transition">Ver IA Bzzoiro</button>
+              </div>
             ` : `
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs text-[#A1A1AA] sm:col-span-2">
                 1 mercado por partido activo en NBA (ML, Hándicap o Total de puntos).
@@ -1409,6 +1509,14 @@
     }
 
     // -------------------- MANUAL PICK --------------------
+    function toggleManualPick() {
+      const box = document.getElementById('manualPickContainer');
+      const lbl = document.getElementById('manualPickToggleLabel');
+      if (!box || !lbl) return;
+      const isHidden = box.classList.toggle('hidden');
+      lbl.textContent = isHidden ? '+ Pick manual' : '− Cerrar';
+    }
+
     function updateManualPreview() {
       const type = document.getElementById('manualOddsType').value;
       const val = document.getElementById('manualOddsValue').value.trim();
@@ -1858,7 +1966,6 @@
         const picks = t.picks || [];
         const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : (t.type || 'Single');
         const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
-        const uniqueEvents = [...new Set(picks.map(p => p.event).filter(Boolean))];
         const isExpanded = expandedTicketsSet.has(t.id);
 
         return `
@@ -2006,6 +2113,11 @@
       if (sel.includes('empate') || sel.includes('draw')) return hGoals === aGoals ? 'won' : 'lost';
       if (sel.includes('1x')) return hGoals >= aGoals ? 'won' : 'lost';
       if (sel.includes('x2')) return aGoals >= hGoals ? 'won' : 'lost';
+      if (sel.includes('btts') || sel.includes('ambos anotan')) {
+        const both = hGoals > 0 && aGoals > 0;
+        if (sel.includes('no')) return !both ? 'won' : 'lost';
+        return both ? 'won' : 'lost';
+      }
       if (sel.includes('(ml)')) {
         if (teamNamesMatch(sel, home)) return hGoals > aGoals ? 'won' : 'lost';
         if (teamNamesMatch(sel, away)) return aGoals > hGoals ? 'won' : 'lost';
@@ -2254,10 +2366,13 @@
 
       const typeBox = document.getElementById('statsByType');
       if (typeBox) {
-        const groups = { Simple: [], Parlay: [] };
+        const groups = { 'Simple (1)': [], 'Doble (2)': [], 'Triple (3)': [], '4+ picks': [] };
         resolved.forEach(t => {
-          const isParlay = (t.picks?.length || 0) > 1 || String(t.type || '').toLowerCase().includes('parlay');
-          groups[isParlay ? 'Parlay' : 'Simple'].push(t);
+          const n = t.picks?.length || 1;
+          if (n === 1) groups['Simple (1)'].push(t);
+          else if (n === 2) groups['Doble (2)'].push(t);
+          else if (n === 3) groups['Triple (3)'].push(t);
+          else groups['4+ picks'].push(t);
         });
         typeBox.innerHTML = Object.entries(groups).map(([label, list]) => {
           const st = list.reduce((a, t) => a + t.stake, 0);
@@ -2275,6 +2390,59 @@
                 <div class="font-bold ${pf > 0 ? 'text-[#10B981]' : pf < 0 ? 'text-[#EF4444]' : 'text-[#FAFAFA]'}">${pf >= 0 ? '' : '-'}${formatMoney(Math.abs(pf))}</div>
                 <div class="text-[10px] text-[#3B82F6]">Yield: ${y.toFixed(1)}%</div>
               </div>
+            </div>`;
+        }).join('');
+      }
+
+      const marketBox = document.getElementById('statsByMarket');
+      if (marketBox) {
+        const mStats = { 'Córners': { w: 0, l: 0 }, 'Moneyline (ML)': { w: 0, l: 0 }, 'Over/Under': { w: 0, l: 0 }, 'Hándicap': { w: 0, l: 0 }, 'BTTS': { w: 0, l: 0 }, 'Otros': { w: 0, l: 0 } };
+        appState.tickets.forEach(t => {
+          (t.picks || []).forEach(p => {
+            const ps = p.pickStatus || (t.status === 'won' ? 'won' : t.status === 'lost' ? 'lost' : 'pending');
+            if (ps !== 'won' && ps !== 'lost') return;
+            const s = String(p.selection || '').toLowerCase();
+            const cat = (s.includes('córner') || s.includes('corner')) ? 'Córners'
+              : (s.includes('(ml)') || s.includes('empate') || s.includes('draw') || s.includes('double chance') || s.includes('1x') || s.includes('x2')) ? 'Moneyline (ML)'
+              : (s.includes('over ') || s.includes('under ')) ? 'Over/Under'
+              : (s.includes('btts') || s.includes('ambos')) ? 'BTTS'
+              : (s.includes('+') || s.includes('-')) ? 'Hándicap'
+              : 'Otros';
+            if (ps === 'won') mStats[cat].w++; else mStats[cat].l++;
+          });
+        });
+        marketBox.innerHTML = Object.entries(mStats).map(([k, v]) => {
+          const tot = v.w + v.l;
+          const wrPct = tot > 0 ? ((v.w / tot) * 100).toFixed(0) : '--';
+          return `
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-2 flex items-center justify-between">
+              <span class="text-[#FAFAFA] font-semibold">${k}</span>
+              <span class="text-[#A1A1AA]">${v.w}G / ${v.l}P · <strong class="${tot > 0 && v.w >= v.l ? 'text-[#10B981]' : 'text-[#3B82F6]'}">${wrPct}%</strong></span>
+            </div>`;
+        }).join('');
+      }
+
+      const oddsBox = document.getElementById('statsByOddsRange');
+      if (oddsBox) {
+        const ranges = [
+          { label: 'Bajos (1.01 - 1.59)', min: 1.01, max: 1.59, list: [] },
+          { label: 'Medios (1.60 - 2.19)', min: 1.60, max: 2.19, list: [] },
+          { label: 'Altos (2.20 - 3.49)', min: 2.20, max: 3.49, list: [] },
+          { label: 'Longshots (3.50+)', min: 3.50, max: 999, list: [] }
+        ];
+        resolved.forEach(t => {
+          const o = Number(t.combinedOdd || t.totalOdd || 1);
+          const r = ranges.find(x => o >= x.min && o <= x.max);
+          if (r) r.list.push(t);
+        });
+        oddsBox.innerHTML = ranges.map(r => {
+          const st = r.list.reduce((a, t) => a + t.stake, 0);
+          const ret = r.list.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? (t.cashoutValue !== undefined ? t.cashoutValue : t.stake) : 0), 0);
+          const pf = ret - st;
+          return `
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-2 flex items-center justify-between">
+              <span class="text-[#FAFAFA]">${r.label} (${r.list.length})</span>
+              <strong class="${pf > 0 ? 'text-[#10B981]' : pf < 0 ? 'text-[#EF4444]' : 'text-[#A1A1AA]'}">${pf >= 0 ? '' : '-'}${formatMoney(Math.abs(pf))}</strong>
             </div>`;
         }).join('');
       }
