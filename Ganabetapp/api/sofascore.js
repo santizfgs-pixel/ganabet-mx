@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     : sofaUrl;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 25000);
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
 
   try {
     const response = await fetch(target, {
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     clearTimeout(timeoutId);
     const isTimeout = err.name === 'AbortError';
     return res.status(isTimeout ? 504 : 500).json({
-      error: isTimeout ? 'Sofascore tardó más de 25s en responder.' : err.message
+      error: isTimeout ? 'Scrape.do tardó más de 9s (límite de Vercel Hobby).' : err.message
     });
   }
 }
