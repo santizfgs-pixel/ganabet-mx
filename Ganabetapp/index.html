@@ -2611,88 +2611,6 @@
     function shareTicketImage() {
       return shareClassicTicket();
     }
-    function closeShareModal() {
-      currentShareTicketId = null;
-      document.getElementById('shareModal')?.classList.add('hidden');
-    }
-    function renderSharePreview() {
-      const preview = document.getElementById('sharePreview');
-      if (!preview) return;
-      const t = appState.tickets.find(x => String(x.id) === String(currentShareTicketId));
-      if (!t) return;
-      const hideAmounts = !!document.getElementById('shareHideAmounts')?.checked;
-      const picks = t.picks || [];
-      const typeLabel = picks.length > 1 ? `Parlay (${picks.length})` : 'Simple';
-      const statusLabel = t.status === 'won' ? 'Won' : t.status === 'lost' ? 'Lost' : t.status === 'push' ? (t.cashoutValue !== undefined ? 'Cashed Out' : 'Push') : 'Pending';
-      const statusColor = t.status === 'won' ? 'text-[#10B981]' : t.status === 'lost' ? 'text-[#EF4444]' : t.status === 'push' ? 'text-[#3B82F6]' : 'text-[#F59E0B]';
-      const toWin = Math.max(0, (Number(t.potentialReturn) || 0) - (Number(t.stake) || 0));
-      const mask = (val) => hideAmounts ? '••••' : formatMoney(val);
-      const placedText = t.date || t.placedAt || t.createdAt || (t.timestamp ? new Date(t.timestamp).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ', ' + new Date(t.timestamp).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '--');
-      const translatePickSel = (sel) => String(sel || '')
-        .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
-        .replace(/Empate\s*\(X\)/gi, 'Draw (X)');
-
-      preview.innerHTML = `
-        <div class="border-b border-[#26262A] pb-2.5 space-y-0.5">
-          <div class="text-xs font-bold text-[#FAFAFA]">Ticket # ${t.id}</div>
-          <div class="text-[11px] text-[#A1A1AA]">Status: <strong class="${statusColor}">${statusLabel}</strong></div>
-        </div>
-        <div class="space-y-1.5">
-          <div class="text-xs font-bold text-[#FAFAFA]">${typeLabel}</div>
-          ${picks.map(p => {
-            const ps = p.pickStatus || 'pending';
-            const isFinal = ps !== 'pending';
-            const pLbl = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : '';
-            const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : 'text-[#3B82F6]';
-            const scoreBadge = (isFinal && p.liveScore) ? ` <span class="text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : '';
-            return `
-            <div class="flex items-start justify-between gap-2 text-[11px] leading-snug py-0.5">
-              <div class="min-w-0 flex-1 pr-1 break-words">
-                <div class="text-[#FAFAFA]">- ${translatePickSel(p.selection)}</div>
-                <div class="text-[10px] text-[#A1A1AA]">${p.event || ''}${scoreBadge}</div>
-              </div>
-              <div class="text-right shrink-0">
-                <div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div>
-                ${pLbl ? `<div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div>` : ''}
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
-        <div class="pt-2 border-t border-[#26262A] space-y-1 text-[11px]">
-          <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${mask(t.stake)}</strong></div>
-          <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${mask(toWin)}</strong></div>
-          <div class="flex justify-between"><span class="text-[#10B981]">Potential Payout:</span><strong class="text-[#10B981]">${mask(t.potentialReturn)}</strong></div>
-          <div class="flex justify-between"><span class="text-[#A1A1AA]">Total Odds:</span><strong class="text-[#FAFAFA]">${formatOdd(t.combinedOdd)}</strong></div>
-          <div class="pt-1.5 text-[10px] text-[#A1A1AA]">Placed: ${placedText}</div>
-        </div>
-      `;
-    }
-    async function shareTicketImage() {
-      const wrap = document.getElementById('sharePreviewWrap');
-      if (!wrap || typeof html2canvas === 'undefined') {
-        return showToast('No se pudo generar la imagen', 'error');
-      }
-      try {
-        const canvas = await html2canvas(wrap, { backgroundColor: '#2563EB', scale: 2, useCORS: true });
-        canvas.toBlob(async (blob) => {
-          if (!blob) return showToast('Error al exportar imagen', 'error');
-          const file = new File([blob], `ticket-${currentShareTicketId || 'ganabet'}.png`, { type: 'image/png' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: `Ticket # ${currentShareTicketId}` });
-          } else {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `ticket-${currentShareTicketId || 'ganabet'}.png`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('Imagen descargada', 'success');
-          }
-        }, 'image/png');
-      } catch (e) {
-        showToast('Error al compartir: ' + e.message, 'error');
-      }
-    }
 
     function renderTickets() {
       const grid = document.getElementById('ticketsGrid');
@@ -2974,6 +2892,7 @@
         shareBtn.disabled = true;
         shareBtn.textContent = 'GENERANDO...';
       }
+      showToast('Generando imagen PNG, espera un momento...', 'warning');
       try {
         const canvas = await html2canvas(card, {
           backgroundColor: '#0A0A0A',
