@@ -841,46 +841,112 @@
     async function fetchCartelera() {
       const btn = document.getElementById('refreshOddsBtn');
       const sport = document.getElementById('sportSelect').value;
+      const source = document.getElementById('sourceSelect')?.value || 'pinnfeed';
       currentSport = sport;
       btn.disabled = true;
       btn.querySelector('span').textContent = 'Actualizando...';
 
       try {
-        if (!apiKeys.pinnfeed) { openApiModal(); throw new Error('Configura tu API Key de PinnFeed'); }
-        const sportsToFetch = sport === 'all' ? ['soccer', 'basketball'] : [sport === 'nba' ? 'basketball' : 'soccer'];
         const results = [];
         let lastErr = '';
+        let sourceLabel = 'PinnFeed';
 
-        for (let i = 0; i < sportsToFetch.length; i++) {
-          const sKey = sportsToFetch[i];
-          const pages = sport === 'all' ? [0, 50] : [0, 50, 100];
-          for (let p = 0; p < pages.length; p++) {
-            if (i > 0 || p > 0) await new Promise(r => setTimeout(r, 1100));
-            const offset = pages[p];
-            const url = `/api/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=50&offset=${offset}&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
+        // Si el usuario elige PropLine o NBA (donde PinnFeed devuelve 403), usamos PropLine directamente
+        if (source === 'propline' || sport === 'nba') {
+          sourceLabel = 'PropLine';
+          if (!apiKeys.propline) { openApiModal(); throw new Error('Configura tu API Key de PropLine'); }
+          const propSports = sport === 'nba' ? ['basketball_nba'] : (sport === 'all' ? ['basketball_nba', 'soccer_epl', 'soccer_la_liga', 'soccer_serie_a'] : ['soccer_epl', 'soccer_la_liga', 'soccer_serie_a', 'soccer_primeira_liga']);
+          const normPropOdd = (raw) => {
+            const n = Number(raw);
+            if (!raw || isNaN(n) || n === 0) return null;
+            if (n < 0 || n >= 100) return americanToDecimal(n) || null;
+            return Number(n.toFixed(2));
+          };
+
+          for (let i = 0; i < propSports.length; i++) {
+            const sk = propSports[i];
+            const url = `/api/propline?path=sports/${sk}/odds&markets=h2h,spreads,totals&apiKey=${encodeURIComponent(apiKeys.propline)}`;
             const res = await fetch(url);
-            if (!res.ok) { lastErr = `PinnFeed (${sKey}): HTTP ${res.status}`; break; }
+            if (!res.ok) { lastErr = `PropLine (${sk}): HTTP ${res.status}`; continue; }
             const data = await res.json();
-            const events = Array.isArray(data.events) ? data.events : [];
-            if (events.length === 0) break;
+            const events = Array.isArray(data) ? data : (data.events || data.data || []);
             events.forEach(ev => {
-              const mapped = mapPinnFeedEvent(ev, sKey);
-              if (mapped) results.push(mapped);
+              const home = ev.home_team || ev.home || '';
+              const away = ev.away_team || ev.away || '';
+              if (!home || !away) return;
+              const bms = Array.isArray(ev.bookmakers) ? ev.bookmakers : [];
+              const mkts = bms[0]?.markets || bms.flatMap(b => Array.isArray(b.markets) ? b.markets : []);
+              const h2h = mkts.find(mk => mk.key === 'h2h');
+              const sp = mkts.find(mk => mk.key === 'spreads');
+              const tot = mkts.find(mk => mk.key === 'totals');
+
+              const findOut = (mkt, name) => mkt?.outcomes?.find(o => teamNamesMatch(o.name, name));
+              const hOut = findOut(h2h, home), aOut = findOut(h2h, away);
+              const dOut = h2h?.outcomes?.find(o => String(o.name).toLowerCase() === 'draw');
+              const spH = findOut(sp, home), spA = findOut(sp, away);
+              const tO = tot?.outcomes?.find(o => String(o.name).toLowerCase() === 'over');
+              const tU = tot?.outcomes?.find(o => String(o.name).toLowerCase() === 'under');
+
+              const d = ev.commence_time ? new Date(ev.commence_time) : new Date();
+              const dateKey = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+              const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+              const isBasket = sk.startsWith('basketball');
+
+              results.push({
+                id: String(ev.id || `${home}_${away}_${dateKey}`),
+                sport: isBasket ? 'basketball' : 'soccer',
+                league: ev.sport_title || (isBasket ? 'NBA · Estados Unidos' : sk),
+                commenceTime: ev.commence_time || '',
+                date: `${dateKey} · ${timeStr}`,
+                dateKey,
+                home,
+                away,
+                homeColor: '#3B82F6',
+                awayColor: '#EF4444',
+                spread: { line: spH?.point ?? (isBasket ? -2.5 : -0.5), homeOdd: normPropOdd(spH?.price) || 1.91, awayOdd: normPropOdd(spA?.price) || 1.91 },
+                total: { line: tO?.point ?? (isBasket ? 224.5 : 2.5), overOdd: normPropOdd(tO?.price) || 1.91, underOdd: normPropOdd(tU?.price) || 1.91 },
+                altTotals: [],
+                ml: { homeOdd: normPropOdd(hOut?.price) || 1.90, drawOdd: normPropOdd(dOut?.price), awayOdd: normPropOdd(aOut?.price) || 1.90 }
+              });
             });
-            if (events.length < 50) break;
+          }
+        } else {
+          if (!apiKeys.pinnfeed) { openApiModal(); throw new Error('Configura tu API Key de PinnFeed'); }
+          const sportsToFetch = sport === 'all' ? ['soccer', 'basketball'] : [sport === 'nba' ? 'basketball' : 'soccer'];
+
+          for (let i = 0; i < sportsToFetch.length; i++) {
+            const sKey = sportsToFetch[i];
+            const pages = sport === 'all' ? [0, 50] : [0, 50, 100];
+            for (let p = 0; p < pages.length; p++) {
+              if (i > 0 || p > 0) await new Promise(r => setTimeout(r, 1100));
+              const offset = pages[p];
+              const url = `/api/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=50&offset=${offset}&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
+              const res = await fetch(url);
+              if (!res.ok) { lastErr = `PinnFeed (${sKey}): HTTP ${res.status}`; break; }
+              const data = await res.json();
+              const events = Array.isArray(data.events) ? data.events : [];
+              if (events.length === 0) break;
+              events.forEach(ev => {
+                const mapped = mapPinnFeedEvent(ev, sKey);
+                if (mapped) results.push(mapped);
+              });
+              if (events.length < 50) break;
+            }
           }
         }
 
-        if (results.length === 0) throw new Error(lastErr || 'Sin eventos activos en PinnFeed');
+        if (results.length === 0) throw new Error(lastErr || `Sin eventos activos en ${sourceLabel}`);
         loadedMatches = results;
         const nowTime = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
         try { localStorage.setItem(`${CACHE_PREFIX}pinnfeed_${sport}`, JSON.stringify({ matches: results, time: nowTime })); } catch (e) {}
 
         document.getElementById('cacheStatusDot').className = 'w-2 h-2 rounded-full bg-[#10B981]';
-        document.getElementById('cacheStatusText').textContent = `PinnFeed (${results.length} partidos · ${nowTime})`;
+        document.getElementById('cacheStatusText').textContent = `${sourceLabel} (${results.length} partidos · ${nowTime})`;
+        document.getElementById('leagueFilterSelect').value = 'all';
+        document.getElementById('dateFilterSelect').value = 'all';
         populateDynamicFilters();
         renderMatches();
-        showToast(`${results.length} partidos cargados desde PinnFeed`, 'success');
+        showToast(`${results.length} partidos cargados desde ${sourceLabel}`, 'success');
       } catch (err) {
         showToast(err.message || 'Error al actualizar cartelera', 'error');
       } finally {
