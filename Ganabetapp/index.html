@@ -1897,21 +1897,19 @@
 
       try {
         const today = new Date().toISOString().slice(0, 10);
-        const yestDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-        const res = await fetch(`/api/sportapi?path=fixtures/date/${today}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
+        const res = await fetch(`https://v3.football.api-sports.io/fixtures?date=${today}`, {
+          headers: { 'x-apisports-key': apiKeys.apisports }
+        });
+        const rem = res.headers.get('x-ratelimit-requests-remaining');
+        if (rem !== null) {
+          const h = document.getElementById('apiSportsQuotaHeader');
+          const m = document.getElementById('apiSportsQuotaModal');
+          if (h) h.textContent = rem;
+          if (m) m.textContent = rem;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-        const matches = Array.isArray(json.data) ? [...json.data] : (Array.isArray(json) ? [...json] : []);
-
-        // Respaldo rápido: consultar ayer por si hay partidos que cruzaron medianoche UTC
-        try {
-          const resY = await fetch(`/api/sportapi?path=fixtures/date/${yestDate}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
-          if (resY.ok) {
-            const jsonY = await resY.json();
-            const arrY = Array.isArray(jsonY.data) ? jsonY.data : (Array.isArray(jsonY) ? jsonY : []);
-            arrY.forEach(item => matches.push(item));
-          }
-        } catch (e) {}
+        const fixtures = Array.isArray(json.response) ? json.response : [];
 
         let updatedCount = 0;
         let settledCount = 0;
@@ -1952,6 +1950,99 @@
             if (!isDone || isNaN(hScore) || isNaN(aScore)) { allResolved = false; return; }
 
             const evalRes = evaluatePickFromScore(p, fx.teams?.home?.name || hName, fx.teams?.away?.name || aName, hScore, aScore);
+            if (!evalRes) { allResolved = false; return; }
+            p.pickStatus = evalRes;
+            if (evalRes === 'lost') anyLost = true;
+            if (evalRes !== 'push') allPush = false;
+          });
+
+          if (allResolved && (t.picks || []).length > 0) {
+            const finalStatus = anyLost ? 'lost' : allPush ? 'push' : 'won';
+            settleTicket(t.id, finalStatus);
+            settledCount++;
+          }
+        });
+
+        saveState();
+        renderTickets();
+        showToast(
+          updatedCount > 0
+            ? `API-SPORTS: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
+            : `Sin coincidencias en ${fixtures.length} partidos de hoy`,
+          updatedCount > 0 ? 'success' : 'warning'
+        );
+      } catch (err) {
+        showToast(`Error API-SPORTS: ${err.message}`, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'API-SPORTS (En vivo / FT)'; }
+      }
+    }
+
+    async function autoSettleWithSportApi() {
+      const pending = appState.tickets.filter(t => t.status === 'pending');
+      if (pending.length === 0) return showToast('No hay tickets pendientes', 'warning');
+      if (!apiKeys.sportapi) { openApiModal(); return showToast('Configura tu API Key de SportAPI', 'warning'); }
+
+      const btn = document.getElementById('autoSettleSportApiBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Consultando SportAPI...'; }
+
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const yestDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        const res = await fetch(`/api/sportapi?path=fixtures/date/${today}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const matches = Array.isArray(json.data) ? [...json.data] : (Array.isArray(json) ? [...json] : []);
+
+        // Respaldo rápido: consultar ayer por si hay partidos que cruzaron medianoche UTC
+        try {
+          const resY = await fetch(`/api/sportapi?path=fixtures/date/${yestDate}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
+          if (resY.ok) {
+            const jsonY = await resY.json();
+            const arrY = Array.isArray(jsonY.data) ? jsonY.data : (Array.isArray(jsonY) ? jsonY : []);
+            arrY.forEach(item => matches.push(item));
+          }
+        } catch (e) {}
+
+        let updatedCount = 0;
+        let settledCount = 0;
+        const doneStatuses = new Set(['FT', 'AET', 'PENS', 'PEN']);
+
+        pending.forEach(t => {
+          let allResolved = true;
+          let anyLost = false;
+          let allPush = true;
+
+          (t.picks || []).forEach(p => {
+            if (p.pickStatus && p.pickStatus !== 'pending') {
+              if (p.pickStatus === 'lost') anyLost = true;
+              if (p.pickStatus !== 'push') allPush = false;
+              return;
+            }
+            const evParts = String(p.event || '').split(/\s+vs\s+/i);
+            const hName = evParts[0] || '', aName = evParts[1] || '';
+            const fx = matches.find(m =>
+              teamNamesMatch(m.home_team || m.home, hName) &&
+              teamNamesMatch(m.away_team || m.away, aName)
+            );
+            if (!fx) { allResolved = false; return; }
+
+            const hScore = Number(fx.home_score);
+            const aScore = Number(fx.away_score);
+            const st = String(fx.status || '').toUpperCase();
+            const minTxt = fx.minute !== null && fx.minute !== undefined ? String(fx.minute).replace(/'/g, '') : '';
+            const isDone = doneStatuses.has(st);
+
+            if (!isNaN(hScore) && !isNaN(aScore) && fx.home_score !== null && fx.away_score !== null) {
+              p.liveScore = isDone
+                ? `${hScore}-${aScore} ${st}`
+                : `${hScore}-${aScore} · ${st === 'HT' ? 'HT' : (minTxt ? minTxt + "'" : st || 'LIVE')}`;
+              updatedCount++;
+            }
+
+            if (!isDone || isNaN(hScore) || isNaN(aScore)) { allResolved = false; return; }
+
+            const evalRes = evaluatePickFromScore(p, fx.home_team || hName, fx.away_team || aName, hScore, aScore);
             if (!evalRes) { allResolved = false; return; }
             p.pickStatus = evalRes;
             if (evalRes === 'lost') anyLost = true;
