@@ -278,6 +278,50 @@
       color: #EF4444;
       border: 1px solid rgba(239, 68, 68, 0.45);
     }
+    .ct-leg-icon.push-void {
+      background: rgba(255, 176, 32, 0.14);
+      color: #FFB020;
+      border: 1px solid rgba(255, 176, 32, 0.45);
+    }
+    .ct-leg-void-tag {
+      display: inline-block;
+      margin-top: 3px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: #FFB020;
+      letter-spacing: 0.04em;
+    }
+    .ct-leg-status-tag {
+      margin-top: 2px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #FFB020;
+    }
+    .ct-push-picker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #1A1A1D;
+      border: 1px solid #2A2A2A;
+      font-size: 11px;
+      color: #A1A1AA;
+    }
+    .ct-push-picker select {
+      background: #121212;
+      color: #FAFAFA;
+      border: 1px solid #3A3A3F;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      max-width: 230px;
+    }
     .ct-leg-sel {
       font-size: 13px;
       font-weight: 700;
@@ -331,6 +375,10 @@
     .ct-row-payout.lost .ct-row-label,
     .ct-row-payout.lost .ct-row-val {
       color: #EF4444;
+    }
+    .ct-row-payout.push .ct-row-label,
+    .ct-row-payout.push .ct-row-val {
+      color: #E5E5E5;
     }
     .ct-legal {
       margin-top: 12px;
@@ -2807,30 +2855,94 @@
       return 'Spread · Main Market';
     }
 
+    function getPushVoidIndex(legs) {
+      if (!Array.isArray(legs) || legs.length === 0) return -1;
+      const idx = legs.findIndex((l) => Boolean(l && l.pushVoid));
+      return idx >= 0 ? idx : 0;
+    }
+
+    function setClassicPushLeg(index) {
+      const legs = classicTicketData?.legs;
+      if (!Array.isArray(legs) || legs.length === 0) return;
+      const target = Math.max(0, Math.min(legs.length - 1, Number(index) || 0));
+      legs.forEach((l, i) => {
+        if (l) l.pushVoid = i === target;
+      });
+      setClassicStatus('push');
+    }
+
+    function renderPushLegPicker(legs, ticketStatus) {
+      const card = document.getElementById('classicTicketCapture');
+      if (!card) return;
+      const existing = document.getElementById('ctPushPicker');
+
+      if (ticketStatus !== 'push' || !Array.isArray(legs) || legs.length <= 1) {
+        if (existing) existing.remove();
+        return;
+      }
+
+      const activeIdx = getPushVoidIndex(legs);
+      const optionsHtml = legs
+        .map((l, i) => `<option value="${i}" ${i === activeIdx ? 'selected' : ''}>Leg ${i + 1}: ${String(l.selection || '').replace(/</g, '&lt;')}</option>`)
+        .join('');
+
+      if (existing) {
+        existing.querySelector('select').innerHTML = optionsHtml;
+        existing.querySelector('select').value = String(activeIdx);
+        return;
+      }
+
+      const legal = card.querySelector('.ct-legal');
+      const picker = document.createElement('div');
+      picker.id = 'ctPushPicker';
+      picker.className = 'ct-push-picker';
+      picker.setAttribute('data-html2canvas-ignore', 'true');
+      picker.innerHTML = `
+        <span>Leg con Push:</span>
+        <select onchange="setClassicPushLeg(this.value)">${optionsHtml}</select>
+      `;
+      if (legal) card.insertBefore(picker, legal);
+      else card.appendChild(picker);
+    }
+
     function renderClassicTicketLegs(legs, ticketStatus) {
       const container = document.getElementById('ctLegs');
       if (!container) return;
-      container.innerHTML = (legs || []).map((l) => {
+      const list = Array.isArray(legs) ? legs : [];
+      const pushIdx = ticketStatus === 'push' ? getPushVoidIndex(list) : -1;
+
+      container.innerHTML = list.map((l, idx) => {
         const ps = l.pickStatus || 'pending';
-        const isLost = ps === 'lost' || (ps === 'pending' && ticketStatus === 'lost');
-        const iconClass = isLost ? 'fail' : 'ok';
-        const iconGlyph = isLost ? '✕' : '✓';
+        const isPushLeg = ticketStatus === 'push' && idx === pushIdx;
+        const isLost = !isPushLeg && (ps === 'lost' || (ps === 'pending' && ticketStatus === 'lost'));
+
+        const iconClass = isPushLeg ? 'push-void' : (isLost ? 'fail' : 'ok');
+        const iconGlyph = isPushLeg ? '=' : (isLost ? '✕' : '✓');
         const rawSel = String(l.selection || '').trim();
         const scoreTxt = l.liveScore ? ` · ${l.liveScore}` : '';
+        const voidTagHtml = isPushLeg ? `<div class="ct-leg-void-tag">Push · Void</div>` : '';
+        const statusTagHtml = isPushLeg ? `<div class="ct-leg-status-tag">VOID</div>` : '';
+
         return `
           <div class="ct-leg">
             <div class="ct-leg-left">
               <span class="ct-leg-icon ${iconClass}">${iconGlyph}</span>
               <div class="min-w-0">
                 <div class="ct-leg-sel">${rawSel}</div>
+                ${voidTagHtml}
                 <div class="ct-leg-event">${l.event || ''}${scoreTxt}</div>
                 <div class="ct-leg-market">${formatDkLegMarket(rawSel)}</div>
               </div>
             </div>
-            <div class="ct-leg-odd">${decimalToAmerican(l.odd)}</div>
+            <div class="text-right shrink-0">
+              <div class="ct-leg-odd">${decimalToAmerican(l.odd)}</div>
+              ${statusTagHtml}
+            </div>
           </div>
         `;
       }).join('');
+
+      renderPushLegPicker(list, ticketStatus);
     }
 
     function openShareModal(id) {
@@ -2845,7 +2957,8 @@
         event: p.event || '',
         odd: Number(p.odd || p.odds) || 1.01,
         pickStatus: p.pickStatus || 'pending',
-        liveScore: p.liveScore || ''
+        liveScore: p.liveScore || '',
+        pushVoid: Boolean(p.pushVoid)
       }));
       const totalOdd = Number(t.combinedOdd) || legs.reduce((acc, l) => acc * l.odd, 1);
       const wager = Number(t.stake) || 0;
@@ -2894,7 +3007,8 @@
         event: item.event || '',
         odd: Number(item.odd) || 1.01,
         pickStatus: 'pending',
-        liveScore: ''
+        liveScore: '',
+        pushVoid: Boolean(item.pushVoid)
       }));
       const totalOdd = legs.reduce((acc, l) => acc * l.odd, 1);
       const wager = Number(stakeValue) > 0 ? Number(stakeValue) : 0;
@@ -2971,6 +3085,7 @@
       const payoutRow = document.getElementById('ctPayoutRow');
       if (payoutRow) {
         payoutRow.classList.toggle('lost', status === 'lost');
+        payoutRow.classList.toggle('push', status === 'push');
       }
 
       renderClassicTicketLegs(legs, status);
