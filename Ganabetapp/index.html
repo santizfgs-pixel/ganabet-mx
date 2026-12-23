@@ -439,30 +439,23 @@
     </div>
   </div>
 
-  <!-- ==================== SHARE MODAL ==================== -->
-  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
-      <div class="bg-[#2563EB] px-4 py-3 flex items-center justify-between text-white shrink-0">
-        <h3 class="font-display uppercase text-lg font-bold tracking-wider">Comparte</h3>
-        <div class="flex items-center gap-3">
-          <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-            <span>Ocultar Cantidades</span>
-            <input id="shareHideAmounts" type="checkbox" onchange="renderSharePreview()" class="sr-only peer" />
-            <div class="w-9 h-5 bg-white/30 rounded-full relative peer-checked:bg-white/90 transition">
-              <div class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition peer-checked:translate-x-4"></div>
-            </div>
-          </label>
-          <button type="button" onclick="closeShareModal()" class="text-white/90 hover:text-white text-xl leading-none font-bold">&times;</button>
-        </div>
+  <!-- ==================== CASHOUT MODAL ==================== -->
+  <div id="cashoutModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
+        <h3 class="font-display uppercase text-lg font-bold text-[#F59E0B]">Cash Out</h3>
+        <button type="button" onclick="closeCashoutModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
       </div>
-      <div class="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
-        <div id="sharePreviewWrap" class="bg-[#2563EB] rounded-2xl p-2">
-          <div id="sharePreview" class="bg-[#0A0A0A] rounded-xl p-4 text-[#FAFAFA] space-y-3 font-mono-num"></div>
+      <div class="p-4 space-y-3">
+        <div class="text-xs text-[#A1A1AA] font-mono-num">
+          <div id="cashoutTicketLabel" class="font-bold text-[#FAFAFA]">Ticket # --</div>
+          <div id="cashoutStakeLabel" class="mt-0.5">Stake: $0.00</div>
         </div>
-        <button type="button" onclick="shareTicketImage()" class="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider flex items-center justify-center gap-2 transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12"/></svg>
-          <span>Compartir imagen</span>
-        </button>
+        <input id="cashoutInput" type="number" min="0" step="any" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 font-mono-num text-base font-bold text-[#FAFAFA]" />
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="closeCashoutModal()" class="py-2 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-[#FAFAFA] font-display uppercase text-sm font-bold">Cancelar</button>
+          <button type="button" onclick="confirmCashout()" class="py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-black font-display uppercase text-sm font-bold">Confirmar</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1904,19 +1897,21 @@
 
       try {
         const today = new Date().toISOString().slice(0, 10);
-        const res = await fetch(`https://v3.football.api-sports.io/fixtures?date=${today}`, {
-          headers: { 'x-apisports-key': apiKeys.apisports }
-        });
-        const rem = res.headers.get('x-ratelimit-requests-remaining');
-        if (rem) {
-          const hEl = document.getElementById('apiSportsQuotaHeader');
-          const mEl = document.getElementById('apiSportsQuotaModal');
-          if (hEl) hEl.textContent = `${rem} rest.`;
-          if (mEl) mEl.textContent = `${rem} rest.`;
-        }
+        const yestDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        const res = await fetch(`/api/sportapi?path=fixtures/date/${today}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const fixtures = Array.isArray(data.response) ? data.response : [];
+        const json = await res.json();
+        const matches = Array.isArray(json.data) ? [...json.data] : (Array.isArray(json) ? [...json] : []);
+
+        // Respaldo rápido: consultar ayer por si hay partidos que cruzaron medianoche UTC
+        try {
+          const resY = await fetch(`/api/sportapi?path=fixtures/date/${yestDate}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
+          if (resY.ok) {
+            const jsonY = await resY.json();
+            const arrY = Array.isArray(jsonY.data) ? jsonY.data : (Array.isArray(jsonY) ? jsonY : []);
+            arrY.forEach(item => matches.push(item));
+          }
+        } catch (e) {}
 
         let updatedCount = 0;
         let settledCount = 0;
@@ -1974,90 +1969,8 @@
         renderTickets();
         showToast(
           updatedCount > 0
-            ? `API-SPORTS: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
-            : `Sin coincidencias en ${fixtures.length} partidos de hoy`,
-          updatedCount > 0 ? 'success' : 'warning'
-        );
-      } catch (err) {
-        showToast(`Error API-SPORTS: ${err.message}`, 'error');
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'API-SPORTS (En vivo / FT)'; }
-      }
-    }
-
-    async function autoSettleWithSportApi() {
-      const pending = appState.tickets.filter(t => t.status === 'pending');
-      if (pending.length === 0) return showToast('No hay tickets pendientes', 'warning');
-      if (!apiKeys.sportapi) { openApiModal(); return showToast('Configura tu API Key de SportAPI.ai en APIs', 'warning'); }
-
-      const btn = document.getElementById('autoSettleSportApiBtn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Consultando SportAPI...'; }
-
-      try {
-        const today = new Date().toISOString().slice(0, 10);
-        const res = await fetch(`/api/sportapi?path=fixtures/date/${today}&apiKey=${encodeURIComponent(apiKeys.sportapi)}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const matches = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
-
-        let updatedCount = 0;
-        let settledCount = 0;
-        const doneStatuses = new Set(['FT', 'AET', 'PENS', 'PEN']);
-
-        pending.forEach(t => {
-          let allResolved = true;
-          let anyLost = false;
-          let allPush = true;
-
-          (t.picks || []).forEach(p => {
-            if (p.pickStatus && p.pickStatus !== 'pending') {
-              if (p.pickStatus === 'lost') anyLost = true;
-              if (p.pickStatus !== 'push') allPush = false;
-              return;
-            }
-            const evParts = String(p.event || '').split(/\s+vs\s+/i);
-            const hName = evParts[0] || '', aName = evParts[1] || '';
-            const fx = matches.find(m =>
-              teamNamesMatch(m.home_team, hName) &&
-              teamNamesMatch(m.away_team, aName)
-            );
-            if (!fx) { allResolved = false; return; }
-
-            const st = String(fx.status || '').toUpperCase();
-            const isDone = doneStatuses.has(st);
-            const hScore = Number(fx.home_score);
-            const aScore = Number(fx.away_score);
-
-            if (!isNaN(hScore) && !isNaN(aScore) && fx.home_score !== null && fx.away_score !== null) {
-              const rawMin = String(fx.minute ?? '').replace(/'/g, '').trim();
-              if (isDone) p.liveScore = `${hScore}-${aScore} ${st}`;
-              else if (st === 'HT' || rawMin.toUpperCase() === 'HT') p.liveScore = `${hScore}-${aScore} · HT`;
-              else if (st === 'LIVE') p.liveScore = `${hScore}-${aScore} · ${rawMin ? rawMin + "'" : 'LIVE'}`;
-              updatedCount++;
-            }
-
-            if (!isDone || isNaN(hScore) || isNaN(aScore)) { allResolved = false; return; }
-
-            const evalRes = evaluatePickFromScore(p, fx.home_team || hName, fx.away_team || aName, hScore, aScore);
-            if (!evalRes) { allResolved = false; return; }
-            p.pickStatus = evalRes;
-            if (evalRes === 'lost') anyLost = true;
-            if (evalRes !== 'push') allPush = false;
-          });
-
-          if (allResolved && (t.picks || []).length > 0) {
-            const finalStatus = anyLost ? 'lost' : allPush ? 'push' : 'won';
-            settleTicket(t.id, finalStatus);
-            settledCount++;
-          }
-        });
-
-        saveState();
-        renderTickets();
-        showToast(
-          updatedCount > 0
             ? `SportAPI: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
-            : `Sin coincidencias en ${matches.length} partidos de hoy`,
+            : `Sin coincidencias en ${matches.length} partidos`,
           updatedCount > 0 ? 'success' : 'warning'
         );
       } catch (err) {
@@ -2066,12 +1979,25 @@
         if (btn) { btn.disabled = false; btn.textContent = 'SportAPI (147 ligas)'; }
       }
     }
+
+    let currentCashoutTicketId = null;
     function cashoutTicket(id) {
       const t = appState.tickets.find(x => String(x.id) === String(id));
       if (!t || t.status !== 'pending') return;
-      const raw = prompt(`Cash Out para Ticket # ${t.id} (Stake: ${formatMoney(t.stake)}):`, String(t.stake));
-      if (raw === null) return;
-      const val = parseFloat(raw);
+      currentCashoutTicketId = t.id;
+      document.getElementById('cashoutTicketLabel').textContent = `Ticket # ${t.id}`;
+      document.getElementById('cashoutStakeLabel').textContent = `Stake: ${formatMoney(t.stake)}`;
+      document.getElementById('cashoutInput').value = String(t.stake);
+      document.getElementById('cashoutModal').classList.remove('hidden');
+    }
+    function closeCashoutModal() {
+      currentCashoutTicketId = null;
+      document.getElementById('cashoutModal').classList.add('hidden');
+    }
+    function confirmCashout() {
+      const t = appState.tickets.find(x => String(x.id) === String(currentCashoutTicketId));
+      if (!t || t.status !== 'pending') return closeCashoutModal();
+      const val = parseFloat(document.getElementById('cashoutInput').value);
       if (isNaN(val) || val < 0) return showToast('Monto inválido', 'error');
       t.cashoutValue = val;
       t.status = 'push';
@@ -2079,6 +2005,7 @@
       saveState();
       updateBankrollUI();
       renderTickets();
+      closeCashoutModal();
       showToast(`Cash Out registrado: ${formatMoney(val)}`, 'warning');
     }
     function setTicketFilter(f) { ticketFilter = f; renderTickets(); }
