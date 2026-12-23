@@ -688,12 +688,7 @@
           <div id="sharePreview" class="bg-[#0A0A0A] rounded-xl p-3.5 text-[#FAFAFA] space-y-2.5 font-mono-num"></div>
         </div>
       </div>
-      <div class="px-4 py-3 border-t border-[#26262A] flex justify-end gap-2">
-        <button type="button" onclick="closeShareModal()" class="px-4 py-2 rounded-xl bg-[#1C1C1F] border border-[#26262A] text-xs font-display uppercase font-bold text-[#A1A1AA]">Cerrar</button>
-        <button type="button" onclick="shareTicketImage()" class="px-4 py-2 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-xs font-display uppercase font-bold text-white">Descargar / Compartir PNG</button>
-      </div>
-    </div>
-  </div>
+  <!-- ==================== SHARE MODAL (ELIMINADO — REEMPLAZADO POR #classicTicketModal) ==================== -->
 
   <!-- ==================== CLASSIC TICKET MODAL ==================== -->
   <div id="classicTicketModal" class="hidden ct-backdrop" onclick="if(event.target===this) closeClassicTicket()">
@@ -702,6 +697,11 @@
         <span class="font-display uppercase text-xs font-bold tracking-widest text-[#A1A1AA]">Ticket Clásico Oscuro</span>
         <button type="button" onclick="closeClassicTicket()" class="text-[#A1A1AA] hover:text-white text-xl font-bold leading-none px-1">&times;</button>
       </div>
+
+      <label class="flex items-center gap-2 text-xs text-[#A1A1AA] cursor-pointer select-none px-1">
+        <input id="shareHideAmounts" type="checkbox" onchange="renderSharePreview()" class="rounded border-[#2E2E2E] bg-[#121212] text-[#3B82F6]" />
+        <span>Ocultar montos (Wager / To Win / Payout)</span>
+      </label>
 
       <div id="classicTicketCapture" class="ct-card">
         <div class="ct-header">
@@ -2535,10 +2535,81 @@
       const t = appState.tickets.find(x => String(x.id) === String(id));
       if (!t) return;
       currentShareTicketId = t.id;
+      const picks = t.picks || [];
+      const legs = picks.slice(0, 8).map(p => ({
+        selection: String(p.selection || '')
+          .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
+          .replace(/Empate\s*\(X\)/gi, 'Draw (X)'),
+        event: p.event || '',
+        odd: Number(p.odd || p.odds) || 1.01,
+        pickStatus: p.pickStatus || 'pending',
+        liveScore: p.liveScore || ''
+      }));
+      const totalOdd = Number(t.combinedOdd) || legs.reduce((acc, l) => acc * l.odd, 1);
+      const wager = Number(t.stake) || 0;
+      const placed = t.date || t.placedAt || t.createdAt || '--';
+      const status = t.status === 'won'
+        ? 'won'
+        : t.status === 'lost'
+          ? 'lost'
+          : t.status === 'push'
+            ? (t.cashoutValue !== undefined ? 'cashout' : 'push')
+            : 'pending';
+
+      classicTicketData = {
+        id: String(t.id),
+        legs,
+        wager,
+        totalOdd,
+        status,
+        placed,
+        potentialReturn: Number(t.potentialReturn) || (wager * totalOdd),
+        cashoutValue: t.cashoutValue
+      };
+
       const hideCb = document.getElementById('shareHideAmounts');
       if (hideCb) hideCb.checked = false;
-      renderSharePreview();
-      document.getElementById('shareModal')?.classList.remove('hidden');
+
+      const count = legs.length;
+      const labelType = count > 1 ? `Parlay (${count})` : 'Simple';
+      document.getElementById('ctTicketId').textContent = `Ticket # ${classicTicketData.id}`;
+      document.getElementById('ctParlayTitle').textContent = count > 1 ? `PARLAY (${count})` : 'SIMPLE';
+      document.getElementById('ctPlaced').textContent = `Placed: ${placed}`;
+      document.getElementById('ctLegs').innerHTML = legs.map(l => {
+        const ps = l.pickStatus || 'pending';
+        const stTxt = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : 'PEND.';
+        const scoreTxt = l.liveScore ? ` (${l.liveScore})` : '';
+        return `
+        <div class="ct-leg">
+          <div class="ct-leg-left">
+            <div class="ct-leg-sel">- ${l.selection}</div>
+            <div class="ct-leg-event">${l.event}${scoreTxt}</div>
+          </div>
+          <div class="ct-leg-right">
+            <div class="ct-leg-odd">${decimalToAmerican(l.odd)}</div>
+            <div class="ct-leg-status">${stTxt}</div>
+          </div>
+        </div>
+      `;
+      }).join('');
+
+      setClassicStatus(status, labelType);
+      const shareBtn = document.getElementById('ctShareBtn');
+      if (shareBtn) shareBtn.disabled = legs.length === 0;
+      document.getElementById('classicTicketModal')?.classList.remove('hidden');
+    }
+    function closeShareModal() {
+      currentShareTicketId = null;
+      closeClassicTicket();
+    }
+    function renderSharePreview() {
+      if (!classicTicketData || !Array.isArray(classicTicketData.legs)) return;
+      const count = classicTicketData.legs.length;
+      const labelType = count > 1 ? `Parlay (${count})` : 'Simple';
+      setClassicStatus(classicTicketData.status || 'pending', labelType);
+    }
+    function shareTicketImage() {
+      return shareClassicTicket();
     }
     function closeShareModal() {
       currentShareTicketId = null;
@@ -2848,6 +2919,7 @@
       const { legs, wager, totalOdd } = classicTicketData;
       const count = legs.length;
       const typeLabel = customTypeLabel || (count > 1 ? `Parlay (${count})` : 'Simple');
+      const hideAmounts = !!document.getElementById('shareHideAmounts')?.checked;
 
       const statusMeta = {
         pending: { label: 'Pending', badge: 'PENDING', color: '#FFB020' },
@@ -2858,14 +2930,17 @@
       };
       const meta = statusMeta[status] || statusMeta.pending;
 
-      let payout = wager * totalOdd;
-      let toWin = payout - wager;
+      let payout = Number(classicTicketData.potentialReturn) || (wager * totalOdd);
+      let toWin = Math.max(0, payout - wager);
       if (status === 'lost') {
         payout = 0;
         toWin = 0;
       } else if (status === 'push') {
         payout = wager;
         toWin = 0;
+      } else if (status === 'cashout' && classicTicketData.cashoutValue !== undefined) {
+        payout = Number(classicTicketData.cashoutValue) || 0;
+        toWin = Math.max(0, payout - wager);
       }
 
       document.getElementById('ctStatusLine').innerHTML = `Status: <strong style="color:${meta.color};">${meta.label}</strong> · ${typeLabel}`;
@@ -2873,9 +2948,9 @@
       badge.className = `ct-badge ${status}`;
       badge.textContent = meta.badge;
 
-      document.getElementById('ctWager').textContent = formatMoney(wager);
-      document.getElementById('ctToWin').textContent = formatMoney(toWin);
-      document.getElementById('ctPayout').textContent = formatMoney(payout);
+      document.getElementById('ctWager').textContent = hideAmounts ? '***' : formatMoney(wager);
+      document.getElementById('ctToWin').textContent = hideAmounts ? '***' : formatMoney(toWin);
+      document.getElementById('ctPayout').textContent = hideAmounts ? '***' : formatMoney(payout);
       document.getElementById('ctTotalOdds').textContent = decimalToAmerican(totalOdd);
 
       const legStatuses = document.querySelectorAll('#ctLegs .ct-leg-status');
