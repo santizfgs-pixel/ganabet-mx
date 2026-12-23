@@ -64,6 +64,213 @@
       background-color: #141416;
       color: #FAFAFA;
     }
+
+    /* ==================== TICKET CLÁSICO OSCURO (.ct-*) ==================== */
+    .ct-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .ct-shell {
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .ct-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+    .ct-card {
+      background-color: #121212;
+      border: 1px solid #2E2E2E;
+      border-radius: 18px;
+      padding: 18px 16px 14px;
+      font-family: 'JetBrains Mono', monospace;
+      color: #FAFAFA;
+    }
+    .ct-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #26262A;
+    }
+    .ct-ticket-id {
+      font-size: 14px;
+      font-weight: 700;
+      color: #FAFAFA;
+      line-height: 1.25;
+    }
+    .ct-status-line {
+      font-size: 11px;
+      color: #9A9A9A;
+      margin-top: 3px;
+    }
+    .ct-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .ct-badge.pending {
+      color: #FFB020;
+      border-color: rgba(255, 176, 32, 0.45);
+      background: rgba(255, 176, 32, 0.14);
+    }
+    .ct-badge.won {
+      color: #53D337;
+      border-color: rgba(83, 211, 55, 0.45);
+      background: rgba(83, 211, 55, 0.14);
+    }
+    .ct-badge.lost {
+      color: #EF4444;
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.14);
+    }
+    .ct-badge.cashout {
+      color: #FFB020;
+      border-color: rgba(255, 176, 32, 0.45);
+      background: rgba(255, 176, 32, 0.14);
+    }
+    .ct-badge.push {
+      color: #D4D4D8;
+      border-color: rgba(161, 161, 170, 0.45);
+      background: rgba(161, 161, 170, 0.16);
+    }
+    .ct-section-title {
+      font-family: 'Sora', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #FAFAFA;
+      margin: 12px 0 6px;
+    }
+    .ct-legs {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #26262A;
+    }
+    .ct-leg {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ct-leg-left {
+      min-width: 0;
+      flex: 1;
+    }
+    .ct-leg-sel {
+      font-size: 12px;
+      font-weight: 700;
+      color: #FAFAFA;
+      word-break: break-word;
+      line-height: 1.3;
+    }
+    .ct-leg-event {
+      font-size: 11px;
+      color: #9A9A9A;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .ct-leg-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .ct-leg-odd {
+      font-size: 12px;
+      font-weight: 700;
+      color: #FAFAFA;
+    }
+    .ct-leg-status {
+      font-size: 9px;
+      font-weight: 700;
+      color: #9A9A9A;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+    .ct-summary {
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+    .ct-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ct-row-label {
+      color: #9A9A9A;
+    }
+    .ct-row-val {
+      font-weight: 700;
+      color: #FAFAFA;
+    }
+    .ct-row-payout .ct-row-label,
+    .ct-row-payout .ct-row-val {
+      color: #53D337;
+    }
+    .ct-placed {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #9A9A9A;
+    }
+    .ct-legal {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed #2E2E2E;
+      font-family: 'Sora', sans-serif;
+      font-size: 10px;
+      line-height: 1.45;
+      color: #6A6A6A;
+      text-align: center;
+    }
+    .ct-actions {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .ct-btn {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    .ct-btn:hover { opacity: 0.9; }
+    .ct-btn-share { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #60A5FA; }
+    .ct-btn-cashout { background: rgba(255, 176, 32, 0.14); border-color: rgba(255, 176, 32, 0.45); color: #FFB020; }
+    .ct-btn-won { background: rgba(83, 211, 55, 0.14); border-color: rgba(83, 211, 55, 0.45); color: #53D337; }
+    .ct-btn-lost { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #EF4444; }
+    .ct-btn-push { background: #27272A; border-color: #3F3F46; color: #FAFAFA; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#0A0A0A] text-[#FAFAFA]">
@@ -281,6 +488,7 @@
           <button id="autoSettleSofascoreBtn" onclick="autoSettleWithSofascore()" class="px-3 py-1.5 rounded-xl bg-[#A855F7]/15 border border-[#A855F7]/40 hover:bg-[#A855F7]/25 text-xs font-display uppercase font-bold tracking-wider text-[#A855F7] transition">Sofascore (Global)</button>
           <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar Marcadores</button>
           <button id="toggleAllTicketsBtn" onclick="toggleAllTickets()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Expandir todos</button>
+          <button type="button" onclick="openClassicTicketFromSlip()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#60A5FA] transition">Ver / Compartir Ticket Clásico</button>
           <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#10B981] text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Exportar CSV</button>
           <button onclick="resetSimulation()" class="px-3 py-1.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/40 hover:bg-[#EF4444]/20 text-xs font-display uppercase font-bold tracking-wider text-[#EF4444] transition">Reiniciar</button>
         </div>
@@ -405,61 +613,62 @@
         <div>
           <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">4.ª API · Football Charts Key (Tablas y xPTS)</label>
           <input id="inputFootballChartsKey" type="text" placeholder="fc_..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
-          <div class="flex justify-between mt-1 text-[10px] font-mono-num text-[#A1A1AA]">
-            <span>200 req/día gratis · 98 ligas</span>
-            <button type="button" onclick="clearCache('footballcharts')" class="text-[#3B82F6] hover:underline">Limpiar caché</button>
+  <!-- ==================== CLASSIC TICKET MODAL ==================== -->
+  <div id="classicTicketModal" class="hidden ct-backdrop" onclick="if(event.target===this) closeClassicTicket()">
+    <div class="ct-shell">
+      <div class="ct-topbar">
+        <span class="font-display uppercase text-xs font-bold tracking-widest text-[#A1A1AA]">Ticket Clásico Oscuro</span>
+        <button type="button" onclick="closeClassicTicket()" class="text-[#A1A1AA] hover:text-white text-xl font-bold leading-none px-1">&times;</button>
+      </div>
+
+      <div id="classicTicketCapture" class="ct-card">
+        <div class="ct-header">
+          <div>
+            <div id="ctTicketId" class="ct-ticket-id">Ticket # DK-0000000</div>
+            <div id="ctStatusLine" class="ct-status-line">Status: <strong style="color:#FFB020;">Pending</strong> · Parlay (0)</div>
           </div>
+          <span id="ctStatusBadge" class="ct-badge pending">PENDING</span>
         </div>
-        <div>
-          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">5.ª API · PropLine Key (NBA / NFL / Córners / BTTS)</label>
-          <input id="inputPropLineKey" type="text" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+
+        <div id="ctParlayTitle" class="ct-section-title">PARLAY (0)</div>
+        <div id="ctLegs" class="ct-legs"></div>
+
+        <div class="ct-summary">
+          <div class="ct-row">
+            <span class="ct-row-label">Wager:</span>
+            <span id="ctWager" class="ct-row-val">$0.00</span>
+          </div>
+          <div class="ct-row">
+            <span class="ct-row-label">To Win:</span>
+            <span id="ctToWin" class="ct-row-val">$0.00</span>
+          </div>
+          <div class="ct-row ct-row-payout">
+            <span class="ct-row-label">Potential Payout:</span>
+            <span id="ctPayout" class="ct-row-val">$0.00</span>
+          </div>
+          <div class="ct-row">
+            <span class="ct-row-label">Total Odds:</span>
+            <span id="ctTotalOdds" class="ct-row-val">--</span>
+          </div>
+          <div id="ctPlaced" class="ct-placed">Placed: --</div>
         </div>
-        <div>
-          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">6.ª API · Bzzoiro Token (IA ≥80% + Córners)</label>
-          <input id="inputBzzoiroKey" type="text" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+
+        <div class="ct-legal">
+          Simulación visual para proyecto personal / prueba de diseño.<br />
+          No representa una apuesta real ni promueve el juego. +18.
         </div>
-        <button onclick="saveApiKeys()" class="w-full py-2.5 rounded-xl bg-[#3B82F6] hover:bg-blue-500 text-white font-display uppercase text-sm font-bold tracking-wider transition">Guardar Claves</button>
+      </div>
+
+      <div class="ct-actions">
+        <button type="button" class="ct-btn ct-btn-share" onclick="shareClassicTicket()">COMPARTIR</button>
+        <button type="button" class="ct-btn ct-btn-cashout" onclick="setClassicStatus('cashout')">CASH OUT</button>
+        <button type="button" class="ct-btn ct-btn-won" onclick="setClassicStatus('won')">GANADO</button>
+        <button type="button" class="ct-btn ct-btn-lost" onclick="setClassicStatus('lost')">PERDIDO</button>
+        <button type="button" class="ct-btn ct-btn-push" onclick="setClassicStatus('push')">PUSH</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== BANK MODAL ==================== -->
-  <div id="bankModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden">
-      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
-        <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA]">Bankroll Infinito</h3>
-        <button onclick="closeBankModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-4 space-y-3">
-        <input id="bankInput" type="number" min="1" step="any" value="5000" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 font-mono-num text-base font-bold text-[#FAFAFA]" />
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="updateBank('add')" class="py-2 rounded-xl bg-[#10B981] text-black font-display uppercase text-sm font-bold">+ Sumar</button>
-          <button onclick="updateBank('set')" class="py-2 rounded-xl bg-[#3B82F6] text-white font-display uppercase text-sm font-bold">Fijar Exacto</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== CASHOUT MODAL ==================== -->
-  <div id="cashoutModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden">
-      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
-        <h3 class="font-display uppercase text-lg font-bold text-[#F59E0B]">Cash Out</h3>
-        <button type="button" onclick="closeCashoutModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-4 space-y-3">
-        <div class="text-xs text-[#A1A1AA] font-mono-num">
-          <div id="cashoutTicketLabel" class="font-bold text-[#FAFAFA]">Ticket # --</div>
-          <div id="cashoutStakeLabel" class="mt-0.5">Stake: $0.00</div>
-        </div>
-        <input id="cashoutInput" type="number" min="0" step="any" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 font-mono-num text-base font-bold text-[#FAFAFA]" />
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="closeCashoutModal()" class="py-2 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-[#FAFAFA] font-display uppercase text-sm font-bold">Cancelar</button>
-          <button type="button" onclick="confirmCashout()" class="py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-black font-display uppercase text-sm font-bold">Confirmar</button>
-        </div>
-      </div>
-    </div>
-  </div>
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div id="toast" class="fixed bottom-5 right-5 z-[60] max-w-sm bg-[#141416] border border-[#10B981] text-[#FAFAFA] px-4 py-2.5 rounded-xl shadow-2xl text-xs font-semibold opacity-0 pointer-events-none transition-opacity duration-200">
     <span id="toastText"></span>
@@ -2494,6 +2703,139 @@
       updateBankrollUI();
       onSportChange();
     };
+
+    // ==================== TICKET CLÁSICO OSCURO ====================
+    let classicTicketData = {
+      id: 'DK-3549769',
+      legs: [],
+      wager: 0,
+      totalOdd: 1,
+      status: 'pending',
+      placed: ''
+    };
+
+    function openClassicTicketFromSlip() {
+      if (!Array.isArray(betSlip) || betSlip.length === 0) {
+        return showToast('Agrega al menos 1 pick al boleto para ver el Ticket Clásico', 'warning');
+      }
+      const legs = betSlip.slice(0, 8).map(item => ({
+        selection: item.selection || '',
+        event: item.event || '',
+        odd: Number(item.odd) || 1.01
+      }));
+      const totalOdd = legs.reduce((acc, l) => acc * l.odd, 1);
+      const wager = Number(stakeValue) > 0 ? Number(stakeValue) : 0;
+      const now = new Date();
+      const placed = now.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ', ' + now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+      classicTicketData = {
+        id: `DK-${Math.floor(1000000 + Math.random() * 9000000)}`,
+        legs,
+        wager,
+        totalOdd,
+        status: 'pending',
+        placed
+      };
+
+      const count = legs.length;
+      const labelType = count > 1 ? `Parlay (${count})` : 'Simple';
+      document.getElementById('ctTicketId').textContent = `Ticket # ${classicTicketData.id}`;
+      document.getElementById('ctParlayTitle').textContent = count > 1 ? `PARLAY (${count})` : 'SIMPLE';
+      document.getElementById('ctPlaced').textContent = `Placed: ${placed}`;
+      document.getElementById('ctLegs').innerHTML = legs.map(l => `
+        <div class="ct-leg">
+          <div class="ct-leg-left">
+            <div class="ct-leg-sel">- ${l.selection}</div>
+            <div class="ct-leg-event">${l.event}</div>
+          </div>
+          <div class="ct-leg-right">
+            <div class="ct-leg-odd">${formatOdd(l.odd)}</div>
+            <div class="ct-leg-status">PEND.</div>
+          </div>
+        </div>
+      `).join('');
+
+      setClassicStatus('pending', labelType);
+      document.getElementById('classicTicketModal').classList.remove('hidden');
+    }
+
+    function setClassicStatus(status, customTypeLabel) {
+      classicTicketData.status = status;
+      const { legs, wager, totalOdd } = classicTicketData;
+      const count = legs.length;
+      const typeLabel = customTypeLabel || (count > 1 ? `Parlay (${count})` : 'Simple');
+
+      const statusMeta = {
+        pending: { label: 'Pending', badge: 'PENDING', color: '#FFB020' },
+        cashout: { label: 'Cashed Out', badge: 'CASH OUT', color: '#FFB020' },
+        won: { label: 'Won', badge: 'WON', color: '#53D337' },
+        lost: { label: 'Lost', badge: 'LOST', color: '#EF4444' },
+        push: { label: 'Push', badge: 'PUSH', color: '#D4D4D8' }
+      };
+      const meta = statusMeta[status] || statusMeta.pending;
+
+      let payout = wager * totalOdd;
+      let toWin = payout - wager;
+      if (status === 'lost') {
+        payout = 0;
+        toWin = 0;
+      } else if (status === 'push') {
+        payout = wager;
+        toWin = 0;
+      }
+
+      document.getElementById('ctStatusLine').innerHTML = `Status: <strong style="color:${meta.color};">${meta.label}</strong> · ${typeLabel}`;
+      const badge = document.getElementById('ctStatusBadge');
+      badge.className = `ct-badge ${status}`;
+      badge.textContent = meta.badge;
+
+      document.getElementById('ctWager').textContent = formatMoney(wager);
+      document.getElementById('ctToWin').textContent = formatMoney(toWin);
+      document.getElementById('ctPayout').textContent = formatMoney(payout);
+      document.getElementById('ctTotalOdds').textContent = decimalToAmerican(totalOdd);
+
+      const legStatuses = document.querySelectorAll('#ctLegs .ct-leg-status');
+      legStatuses.forEach(el => {
+        el.textContent = status === 'won' ? 'WON' : status === 'lost' ? 'LOST' : status === 'push' ? 'PUSH' : 'PEND.';
+        el.style.color = meta.color;
+      });
+    }
+
+    async function shareClassicTicket() {
+      const card = document.getElementById('classicTicketCapture');
+      if (!card || typeof html2canvas === 'undefined') {
+        return showToast('No se pudo generar la imagen del ticket', 'error');
+      }
+      try {
+        const canvas = await html2canvas(card, {
+          backgroundColor: '#0A0A0A',
+          scale: 2,
+          useCORS: true
+        });
+        canvas.toBlob(async (blob) => {
+          if (!blob) return showToast('Error al exportar PNG', 'error');
+          const fileName = `ticket-${classicTicketData.id || 'clasico'}.png`;
+          const file = new File([blob], fileName, { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: `Ticket # ${classicTicketData.id}` });
+          } else {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Ticket clásico descargado en PNG', 'success');
+          }
+        }, 'image/png');
+      } catch (err) {
+        showToast(`Error al compartir: ${err.message}`, 'error');
+      }
+    }
+
+    function closeClassicTicket() {
+      document.getElementById('classicTicketModal')?.classList.add('hidden');
+    }
   </script>
 </body>
 </html>
