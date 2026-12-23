@@ -2087,6 +2087,7 @@
         ]);
 
         const events = [];
+        let dayWarn = '';
         if (resLive.ok) {
           const jL = await resLive.json();
           if (Array.isArray(jL.events)) events.push(...jL.events);
@@ -2094,6 +2095,8 @@
         if (resDay.ok) {
           const jD = await resDay.json();
           if (Array.isArray(jD.events)) events.push(...jD.events);
+        } else {
+          dayWarn = ` · Agenda FT: HTTP ${resDay.status}`;
         }
 
         if (events.length === 0) {
@@ -2157,8 +2160,8 @@
         renderTickets();
         showToast(
           updatedCount > 0
-            ? `Sofascore: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
-            : `Sin coincidencias en ${events.length} eventos de Sofascore`,
+            ? `Sofascore: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}${dayWarn}`
+            : `Sin coincidencias en ${events.length} eventos de Sofascore${dayWarn}`,
           updatedCount > 0 ? 'success' : 'warning'
         );
       } catch (err) {
