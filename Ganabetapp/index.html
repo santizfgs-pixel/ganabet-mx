@@ -1102,6 +1102,74 @@
     function runMonteCarloForMatch(matchId) {
       const m = loadedMatches.find(x => x.id === matchId);
       if (!m) return;
+      const isBasket = String(m.sport || '').toLowerCase().includes('basket') || String(m.league || '').toLowerCase().includes('nba');
+      const N = 2000;
+      const ev = (prob, odd) => odd ? (((prob * odd) - 1) * 100).toFixed(1) : '--';
+
+      if (isBasket) {
+        const totLine = Number(m.total?.line) || 224.5;
+        const spreadLine = Number(m.spread?.line) || 0; // punto de vista Local (ej. +3.5 o -3.5)
+        const pH = m.ml?.homeOdd ? 1 / m.ml.homeOdd : 0.5;
+        const pA = m.ml?.awayOdd ? 1 / m.ml.awayOdd : 0.5;
+        const marginMean = -spreadLine; // si Local es +3.5, su margen esperado es -3.5
+        const meanH = (totLine + marginMean) / 2;
+        const meanA = (totLine - marginMean) / 2;
+        const sigmaTeam = 11.5; // desviación estándar típica por equipo en NBA
+
+        const randNorm = () => {
+          let u = 0, v = 0;
+          while (u === 0) u = Math.random();
+          while (v === 0) v = Math.random();
+          return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        };
+
+        let wH = 0, wA = 0, ov = 0, un = 0, covH = 0;
+        for (let i = 0; i < N; i++) {
+          const sH = meanH + randNorm() * sigmaTeam;
+          const sA = meanA + randNorm() * sigmaTeam;
+          if (sH > sA) wH++; else wA++;
+          if (sH + sA > totLine) ov++; else un++;
+          if (sH + spreadLine > sA) covH++;
+        }
+        const ph = wH / N, pa = wA / N;
+        const pOv = ov / N, pUn = un / N;
+        const pCovH = covH / N, pCovA = 1 - pCovH;
+        const hSpTxt = spreadLine > 0 ? `+${spreadLine}` : `${spreadLine}`;
+        const aSpTxt = spreadLine > 0 ? `-${spreadLine}` : `+${Math.abs(spreadLine)}`;
+
+        mcHtmlMap[matchId] = `
+          <div class="w-full space-y-2">
+            <div class="flex flex-wrap items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
+              <span>MONTE CARLO NBA (2,000 SIM · Proy. ${meanH.toFixed(1)} - ${meanA.toFixed(1)})</span>
+              <span><strong class="text-[#3B82F6]">O${totLine}: ${(pOv * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">U${totLine}: ${(pUn * 100).toFixed(1)}%</strong></span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono-num">
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5">
+                <div class="text-[10px] text-[#A1A1AA] truncate">${m.home} (ML)</div>
+                <div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div>
+                <div class="text-[10px] text-[#A1A1AA]">${ev(ph, m.ml?.homeOdd)}% EV</div>
+              </div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5">
+                <div class="text-[10px] text-[#A1A1AA] truncate">${m.away} (ML)</div>
+                <div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div>
+                <div class="text-[10px] text-[#A1A1AA]">${ev(pa, m.ml?.awayOdd)}% EV</div>
+              </div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5">
+                <div class="text-[10px] text-[#A1A1AA] truncate">Cover ${hSpTxt}</div>
+                <div class="text-xs font-bold text-[#3B82F6]">${(pCovH * 100).toFixed(1)}%</div>
+                <div class="text-[10px] text-[#A1A1AA]">${ev(pCovH, m.spread?.homeOdd)}% EV</div>
+              </div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5">
+                <div class="text-[10px] text-[#A1A1AA] truncate">Cover ${aSpTxt}</div>
+                <div class="text-xs font-bold text-[#F59E0B]">${(pCovA * 100).toFixed(1)}%</div>
+                <div class="text-[10px] text-[#A1A1AA]">${ev(pCovA, m.spread?.awayOdd)}% EV</div>
+              </div>
+            </div>
+          </div>`;
+        renderMatches();
+        return;
+      }
+
       const tot = Number(m.total?.line) || 2.5;
       const pH = m.ml?.homeOdd ? 1 / m.ml.homeOdd : 0.45;
       const pD = m.ml?.drawOdd ? 1 / m.ml.drawOdd : 0.25;
@@ -1118,7 +1186,6 @@
         return k - 1;
       };
 
-      const N = 2000;
       let wH = 0, dR = 0, wA = 0, o25 = 0, btts = 0;
       for (let i = 0; i < N; i++) {
         const gh = pois(lamH), ga = pois(lamA);
@@ -1126,7 +1193,6 @@
         if (gh + ga > 2.5) o25++;
         if (gh > 0 && ga > 0) btts++;
       }
-      const ev = (prob, odd) => odd ? (((prob * odd) - 1) * 100).toFixed(1) : '--';
       const ph = wH / N, pd = dR / N, pa = wA / N;
       mcHtmlMap[matchId] = `
         <div class="w-full space-y-2">
@@ -1422,6 +1488,7 @@
         const aSp = m.spread?.line > 0 ? `-${m.spread.line}` : `+${Math.abs(m.spread?.line || 0)}`;
         const totLine = m.total?.line ?? 2.5;
         const isExpanded = expandedExtraMarkets.has(m.id);
+        const isBasket = String(m.sport || '').toLowerCase().includes('basket') || String(m.league || '').toLowerCase().includes('nba');
 
         const dc1X = (m.ml?.homeOdd && m.ml?.drawOdd) ? (1 / ((1 / m.ml.homeOdd) + (1 / m.ml.drawOdd))).toFixed(2) : null;
         const dcX2 = (m.ml?.awayOdd && m.ml?.drawOdd) ? (1 / ((1 / m.ml.awayOdd) + (1 / m.ml.drawOdd))).toFixed(2) : null;
@@ -1485,6 +1552,7 @@
 
             ${isExpanded ? `
               <div class="mt-3 pt-3 border-t border-[#26262A] space-y-2.5 text-xs">
+                ${!isBasket ? `
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                   <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
                     <div class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">Draw & Double Chance</div>
@@ -1506,10 +1574,11 @@
                     </div>
                   </div>
                 </div>
+                ` : ''}
 
                 ${(m.altTotals && m.altTotals.length > 0) ? `
                   <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-1.5">
-                    <div class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">Escalera de Goles (PinnFeed)</div>
+                    <div class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">Escalera de ${isBasket ? 'Puntos' : 'Goles'} (PinnFeed)</div>
                     <div class="flex flex-wrap gap-1.5">
                       ${m.altTotals.map(at => `
                         <button type="button" onclick="togglePick('${m.id}','total','Over ${at.line}',${at.overOdd || 1.9})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">↑${at.line} <strong>${formatOdd(at.overOdd)}</strong></button>
@@ -1519,23 +1588,27 @@
                   </div>
                 ` : ''}
 
+                ${!isBasket ? `
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex-1 min-w-[200px] text-[11px]">${standingsHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Tabla de posiciones y xPTS (Football Charts)</span>`}</div>
                   <button type="button" onclick="loadFootballChartsForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Ver Tabla</button>
                 </div>
+                ` : ''}
 
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex-1 min-w-[200px]">${mcHtmlMap[m.id] || `<span class="text-[11px] text-[#A1A1AA]">Simulación Monte Carlo (2,000 corridas)</span>`}</div>
                   <button type="button" onclick="runMonteCarloForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Simular MC</button>
                 </div>
 
+                ${!isBasket ? `
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex-1 min-w-[200px] text-[11px]">${bzzoiroHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Predicciones IA Bzzoiro (≥80%) y córners esperados</span>`}</div>
                   <button type="button" onclick="loadBzzoiroForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#F59E0B] transition shrink-0">Ver IA Bzzoiro</button>
                 </div>
+                ` : ''}
 
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex-1 min-w-[200px] text-[11px]">${proplineHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Momios reales de Córners y BTTS (PropLine)</span>`}</div>
+                  <div class="flex-1 min-w-[200px] text-[11px]">${proplineHtmlMap[m.id] || `<span class="text-[#A1A1AA]">${isBasket ? 'Player Props y más mercados NBA (PropLine)' : 'Momios reales de Córners y BTTS (PropLine)'}</span>`}</div>
                   <button type="button" onclick="loadPropLineForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Cargar PropLine</button>
                 </div>
               </div>
