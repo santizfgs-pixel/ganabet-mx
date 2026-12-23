@@ -1,4 +1,9 @@
-// ... existing code ...
+// Vercel Serverless Function: proxy para Sofascore (con soporte opcional para Scrape.do)
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const path = String(req.query?.path || 'sport/football/events/live').replace(/^\/+/, '');
+  const sofaUrl = `https://api.sofascore.com/api/v1/${path}`;
+
   // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do con super=true para saltar Cloudflare (403)
   const scrapeToken = (process.env.SCRAPEDO_TOKEN || req.query?.token || '').trim();
   const target = scrapeToken
