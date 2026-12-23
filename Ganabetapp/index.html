@@ -672,22 +672,6 @@
     </div>
   </div>
 
-  <!-- ==================== SHARE MODAL (MIS TICKETS) ==================== -->
-  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeShareModal()">
-    <div class="bg-[#141416] border border-[#26262A] rounded-2xl w-full max-w-sm overflow-hidden flex flex-col max-h-[90vh]">
-      <div class="px-4 py-3 border-b border-[#26262A] flex items-center justify-between">
-        <h3 class="font-display uppercase text-lg font-bold text-[#FAFAFA]">Compartir Ticket</h3>
-        <button type="button" onclick="closeShareModal()" class="text-[#A1A1AA] hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-4 space-y-3 overflow-y-auto">
-        <label class="flex items-center gap-2 text-xs text-[#A1A1AA] cursor-pointer select-none">
-          <input id="shareHideAmounts" type="checkbox" onchange="renderSharePreview()" class="rounded border-[#26262A] bg-[#0A0A0A] text-[#3B82F6]" />
-          <span>Ocultar montos (Wager / To Win / Payout)</span>
-        </label>
-        <div id="sharePreviewWrap" class="bg-[#2563EB] p-2 rounded-2xl">
-          <div id="sharePreview" class="bg-[#0A0A0A] rounded-xl p-3.5 text-[#FAFAFA] space-y-2.5 font-mono-num"></div>
-        </div>
-      </div>
   <!-- ==================== SHARE MODAL (ELIMINADO — REEMPLAZADO POR #classicTicketModal) ==================== -->
 
   <!-- ==================== CLASSIC TICKET MODAL ==================== -->
@@ -2887,20 +2871,37 @@
       if (!card || !Array.isArray(classicTicketData.legs) || classicTicketData.legs.length === 0) {
         return showToast('Agrega al menos 1 leg para compartir', 'warning');
       }
+
       const prevLabel = shareBtn ? shareBtn.textContent : 'COMPARTIR';
       if (shareBtn) {
         shareBtn.disabled = true;
         shareBtn.textContent = 'GENERANDO...';
       }
       showToast('Generando imagen PNG, espera un momento...', 'warning');
+
+      const capturePromise = html2canvas(card, {
+        backgroundColor: '#0A0A0A',
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        onclone: (doc) => {
+          const clonedCard = doc.getElementById('classicTicketCapture');
+          if (clonedCard) {
+            clonedCard.style.backdropFilter = 'none';
+            clonedCard.style.webkitBackdropFilter = 'none';
+            clonedCard.style.maxHeight = 'none';
+            clonedCard.style.overflow = 'visible';
+          }
+        }
+      });
+
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Tiempo agotado al generar el PNG')), 15000)
+      );
+
       try {
-        const canvas = await html2canvas(card, {
-          backgroundColor: '#0A0A0A',
-          scale: 2,
-          useCORS: true,
-          logging: false
-        });
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const canvas = await Promise.race([capturePromise, timeoutPromise]);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('Error al exportar PNG');
 
         const fileName = `ticket-${classicTicketData.id || 'clasico'}.png`;
@@ -2931,7 +2932,9 @@
           }
           showToast('Ticket listo para compartir', 'success');
         } catch (shareErr) {
-          if (shareErr && shareErr.name !== 'AbortError') {
+          if (shareErr && shareErr.name === 'AbortError') {
+            showToast('Compartir cancelado', 'warning');
+          } else {
             downloadFallback();
             showToast('Ticket listo para compartir', 'success');
           }
