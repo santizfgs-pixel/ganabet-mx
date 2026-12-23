@@ -4,14 +4,14 @@ export default async function handler(req, res) {
   const path = String(req.query?.path || 'sport/football/events/live').replace(/^\/+/, '');
   const sofaUrl = `https://api.sofascore.com/api/v1/${path}`;
 
-  // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do con super=true para saltar Cloudflare (403)
+  // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do para saltar Cloudflare (403)
   const scrapeToken = (process.env.SCRAPEDO_TOKEN || req.query?.token || '').trim();
   const target = scrapeToken
-    ? `https://api.scrape.do/?token=${encodeURIComponent(scrapeToken)}&super=true&url=${encodeURIComponent(sofaUrl)}`
+    ? `https://api.scrape.do/?token=${encodeURIComponent(scrapeToken)}&url=${encodeURIComponent(sofaUrl)}`
     : sofaUrl;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
 
   try {
     const response = await fetch(target, {
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     clearTimeout(timeoutId);
     const isTimeout = err.name === 'AbortError';
     return res.status(isTimeout ? 504 : 500).json({
-      error: isTimeout ? 'Sofascore tardó más de 15s en responder.' : err.message
+      error: isTimeout ? 'Sofascore tardó más de 25s en responder.' : err.message
     });
   }
 }
