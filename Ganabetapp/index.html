@@ -266,7 +266,8 @@
       transition: opacity 0.15s ease;
     }
     .ct-btn:hover { opacity: 0.9; }
-    .ct-btn-share { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #60A5FA; }
+    .ct-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ct-btn-share { background: #172554; border-color: #3B82F6; color: #60A5FA; }
     .ct-btn-cashout { background: rgba(255, 176, 32, 0.14); border-color: rgba(255, 176, 32, 0.45); color: #FFB020; }
     .ct-btn-won { background: rgba(83, 211, 55, 0.14); border-color: rgba(83, 211, 55, 0.45); color: #53D337; }
     .ct-btn-lost { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #EF4444; }
@@ -660,7 +661,7 @@
       </div>
 
       <div class="ct-actions">
-        <button type="button" class="ct-btn ct-btn-share" onclick="shareClassicTicket()">COMPARTIR</button>
+        <button type="button" id="ctShareBtn" class="ct-btn ct-btn-share" onclick="shareClassicTicket()">COMPARTIR</button>
         <button type="button" class="ct-btn ct-btn-cashout" onclick="setClassicStatus('cashout')">CASH OUT</button>
         <button type="button" class="ct-btn ct-btn-won" onclick="setClassicStatus('won')">GANADO</button>
         <button type="button" class="ct-btn ct-btn-lost" onclick="setClassicStatus('lost')">PERDIDO</button>
@@ -2756,6 +2757,8 @@
       `).join('');
 
       setClassicStatus('pending', labelType);
+      const shareBtn = document.getElementById('ctShareBtn');
+      if (shareBtn) shareBtn.disabled = legs.length === 0;
       document.getElementById('classicTicketModal').classList.remove('hidden');
     }
 
@@ -2803,8 +2806,11 @@
 
     async function shareClassicTicket() {
       const card = document.getElementById('classicTicketCapture');
-      if (!card || typeof html2canvas === 'undefined') {
-        return showToast('No se pudo generar la imagen del ticket', 'error');
+      if (typeof html2canvas === 'undefined') {
+        return showToast('No se pudo cargar el generador de imagen', 'error');
+      }
+      if (!card || !Array.isArray(classicTicketData.legs) || classicTicketData.legs.length === 0) {
+        return showToast('Agrega al menos 1 leg para compartir', 'warning');
       }
       try {
         const canvas = await html2canvas(card, {
@@ -2816,16 +2822,29 @@
           if (!blob) return showToast('Error al exportar PNG', 'error');
           const fileName = `ticket-${classicTicketData.id || 'clasico'}.png`;
           const file = new File([blob], fileName, { type: 'image/png' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: `Ticket # ${classicTicketData.id}` });
-          } else {
+          const downloadFallback = () => {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
             a.download = fileName;
             a.click();
             URL.revokeObjectURL(url);
-            showToast('Ticket clásico descargado en PNG', 'success');
+          };
+
+          try {
+            if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+              await navigator.share({
+                files: [file],
+                title: `Ticket #${classicTicketData.id}`,
+                text: 'Simulación visual para proyecto personal / prueba de diseño. No representa una apuesta real ni promueve el juego. +18.'
+              });
+            } else {
+              downloadFallback();
+            }
+            showToast('Ticket listo para compartir', 'success');
+          } catch (shareErr) {
+            downloadFallback();
+            showToast('Ticket listo para compartir', 'success');
           }
         }, 'image/png');
       } catch (err) {
