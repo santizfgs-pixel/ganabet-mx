@@ -6,21 +6,29 @@ export default async function handler(req, res) {
 
   // Construimos la URL de Sofascore
   const cleanPath = String(rawPath || `sport/football/scheduled-events/${date}`).replace(/^\/+/, '');
-  const target = `https://api.sofascore.com/api/v1/${cleanPath}`;
+  const sofaUrl = `https://api.sofascore.com/api/v1/${cleanPath}`;
+
+  // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do para saltar Cloudflare (403)
+  const scrapeToken = process.env.SCRAPEDO_TOKEN || req.query?.token || '';
+  const target = scrapeToken
+    ? `https://api.scrape.do/?token=${encodeURIComponent(scrapeToken)}&url=${encodeURIComponent(sofaUrl)}`
+    : sofaUrl;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
 
   try {
     const response = await fetch(target, {
       signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'Accept': 'application/json',
-        'Referer': 'https://www.sofascore.com/',
-        'Origin': 'https://www.sofascore.com'
-      }
+      headers: scrapeToken
+        ? { 'Accept': 'application/json' }
+        : {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+            'Accept': 'application/json',
+            'Referer': 'https://www.sofascore.com/',
+            'Origin': 'https://www.sofascore.com'
+          }
     });
     clearTimeout(timeoutId);
     const text = await response.text();
@@ -36,7 +44,7 @@ export default async function handler(req, res) {
     clearTimeout(timeoutId);
     const isTimeout = err.name === 'AbortError';
     return res.status(isTimeout ? 504 : 500).json({
-      error: isTimeout ? 'Sofascore tardó más de 8s en responder.' : err.message
+      error: isTimeout ? 'Sofascore tardó más de 12s en responder.' : err.message
     });
   }
 }
