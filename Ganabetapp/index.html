@@ -1303,7 +1303,9 @@
       proplineHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Consultando PropLine (${sportKey})...</span>`;
       renderMatches();
       try {
-        const res = await fetch(`/api/propline?path=sports/${sportKey}/odds&markets=total_corners,btts&apiKey=${encodeURIComponent(apiKeys.propline)}`);
+        const isBasket = sportKey.startsWith('basketball') || sportKey.startsWith('football') || sportKey.startsWith('baseball') || sportKey.startsWith('hockey');
+        const reqMarkets = isBasket ? 'h2h,spreads,totals' : 'total_corners,btts';
+        const res = await fetch(`/api/propline?path=sports/${sportKey}/odds&markets=${reqMarkets}&apiKey=${encodeURIComponent(apiKeys.propline)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const events = Array.isArray(data) ? data : (data.events || data.data || []);
