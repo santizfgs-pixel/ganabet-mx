@@ -1,21 +1,12 @@
-// Vercel Serverless Function: proxy con headers de navegador para Sofascore (api.sofascore.com)
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  const rawPath = req.query?.path || '';
-  const date = req.query?.date || new Date().toISOString().slice(0, 10);
-
-  // Construimos la URL de Sofascore
-  const cleanPath = String(rawPath || `sport/football/scheduled-events/${date}`).replace(/^\/+/, '');
-  const sofaUrl = `https://api.sofascore.com/api/v1/${cleanPath}`;
-
-  // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do para saltar Cloudflare (403)
-  const scrapeToken = process.env.SCRAPEDO_TOKEN || req.query?.token || '';
+// ... existing code ...
+  // Si configuraste SCRAPEDO_TOKEN en Vercel, pasamos por Scrape.do con super=true para saltar Cloudflare (403)
+  const scrapeToken = (process.env.SCRAPEDO_TOKEN || req.query?.token || '').trim();
   const target = scrapeToken
-    ? `https://api.scrape.do/?token=${encodeURIComponent(scrapeToken)}&url=${encodeURIComponent(sofaUrl)}`
+    ? `https://api.scrape.do/?token=${encodeURIComponent(scrapeToken)}&super=true&url=${encodeURIComponent(sofaUrl)}`
     : sofaUrl;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
     const response = await fetch(target, {
@@ -35,7 +26,7 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json');
     if (!response.ok) {
       return res.status(response.status).json({
-        error: `Sofascore respondió HTTP ${response.status}`,
+        error: `Sofascore respondió HTTP ${response.status} (Scrape.do: ${scrapeToken ? 'activo' : 'no detectado'})`,
         detail: text.slice(0, 200)
       });
     }
@@ -44,7 +35,7 @@ export default async function handler(req, res) {
     clearTimeout(timeoutId);
     const isTimeout = err.name === 'AbortError';
     return res.status(isTimeout ? 504 : 500).json({
-      error: isTimeout ? 'Sofascore tardó más de 12s en responder.' : err.message
+      error: isTimeout ? 'Sofascore tardó más de 15s en responder.' : err.message
     });
   }
 }
