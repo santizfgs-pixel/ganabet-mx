@@ -278,6 +278,7 @@
           <button id="autoSettleSoccerBtn" onclick="autoSettleSoccerTickets()" class="px-3 py-1.5 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Auto-liquidar / Actualizar en vivo</button>
           <button id="autoSettleApiSportsBtn" onclick="autoSettleWithApiSports()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#3B82F6] transition">API-SPORTS (En vivo / FT)</button>
           <button id="autoSettleSportApiBtn" onclick="autoSettleWithSportApi()" class="px-3 py-1.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-xs font-display uppercase font-bold tracking-wider text-[#F59E0B] transition">SportAPI (147 ligas)</button>
+          <button id="autoSettleSofascoreBtn" onclick="autoSettleWithSofascore()" class="px-3 py-1.5 rounded-xl bg-[#A855F7]/15 border border-[#A855F7]/40 hover:bg-[#A855F7]/25 text-xs font-display uppercase font-bold tracking-wider text-[#A855F7] transition">Sofascore (Global)</button>
           <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar Marcadores</button>
           <button id="toggleAllTicketsBtn" onclick="toggleAllTickets()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Expandir todos</button>
           <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#10B981] text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Exportar CSV</button>
@@ -2068,6 +2069,102 @@
         showToast(`Error SportAPI: ${err.message}`, 'error');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'SportAPI (147 ligas)'; }
+      }
+    }
+
+    async function autoSettleWithSofascore() {
+      const pending = appState.tickets.filter(t => t.status === 'pending');
+      if (pending.length === 0) return showToast('No hay tickets pendientes', 'warning');
+
+      const btn = document.getElementById('autoSettleSofascoreBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Consultando Sofascore...'; }
+
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const [resLive, resDay] = await Promise.all([
+          fetch(`/api/sofascore?path=sport/football/events/live`),
+          fetch(`/api/sofascore?path=sport/football/scheduled-events/${today}`)
+        ]);
+
+        const events = [];
+        if (resLive.ok) {
+          const jL = await resLive.json();
+          if (Array.isArray(jL.events)) events.push(...jL.events);
+        }
+        if (resDay.ok) {
+          const jD = await resDay.json();
+          if (Array.isArray(jD.events)) events.push(...jD.events);
+        }
+
+        if (events.length === 0) {
+          const errStatus = !resDay.ok ? `HTTP ${resDay.status}` : (!resLive.ok ? `HTTP ${resLive.status}` : '0 eventos');
+          throw new Error(`Sofascore bloqueado o sin datos (${errStatus})`);
+        }
+
+        let updatedCount = 0;
+        let settledCount = 0;
+        const doneTypes = new Set(['finished', 'ended']);
+
+        pending.forEach(t => {
+          let allResolved = true;
+          let anyLost = false;
+          let allPush = true;
+
+          (t.picks || []).forEach(p => {
+            if (p.pickStatus && p.pickStatus !== 'pending') {
+              if (p.pickStatus === 'lost') anyLost = true;
+              if (p.pickStatus !== 'push') allPush = false;
+              return;
+            }
+            const evParts = String(p.event || '').split(/\s+vs\s+/i);
+            const hName = evParts[0] || '', aName = evParts[1] || '';
+            const fx = events.find(e =>
+              teamNamesMatch(e.homeTeam?.name, hName) &&
+              teamNamesMatch(e.awayTeam?.name, aName)
+            );
+            if (!fx) { allResolved = false; return; }
+
+            const hScore = Number(fx.homeScore?.current ?? fx.homeScore?.display);
+            const aScore = Number(fx.awayScore?.current ?? fx.awayScore?.display);
+            const stType = String(fx.status?.type || '').toLowerCase();
+            const stDesc = String(fx.status?.description || '').trim();
+            const isDone = doneTypes.has(stType);
+
+            if (!isNaN(hScore) && !isNaN(aScore) && fx.homeScore?.current !== undefined) {
+              p.liveScore = isDone
+                ? `${hScore}-${aScore} FT`
+                : `${hScore}-${aScore} · ${stDesc || 'LIVE'}`;
+              updatedCount++;
+            }
+
+            if (!isDone || isNaN(hScore) || isNaN(aScore)) { allResolved = false; return; }
+
+            const evalRes = evaluatePickFromScore(p, fx.homeTeam?.name || hName, fx.awayTeam?.name || aName, hScore, aScore);
+            if (!evalRes) { allResolved = false; return; }
+            p.pickStatus = evalRes;
+            if (evalRes === 'lost') anyLost = true;
+            if (evalRes !== 'push') allPush = false;
+          });
+
+          if (allResolved && (t.picks || []).length > 0) {
+            const finalStatus = anyLost ? 'lost' : allPush ? 'push' : 'won';
+            settleTicket(t.id, finalStatus);
+            settledCount++;
+          }
+        });
+
+        saveState();
+        renderTickets();
+        showToast(
+          updatedCount > 0
+            ? `Sofascore: ${updatedCount} pick(s) actualizados${settledCount > 0 ? ` · ${settledCount} liquidado(s)` : ''}`
+            : `Sin coincidencias en ${events.length} eventos de Sofascore`,
+          updatedCount > 0 ? 'success' : 'warning'
+        );
+      } catch (err) {
+        showToast(`Error Sofascore: ${err.message}`, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Sofascore (Global)'; }
       }
     }
 
