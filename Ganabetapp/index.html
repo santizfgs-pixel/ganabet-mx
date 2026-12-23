@@ -1373,24 +1373,45 @@
           if (n < 0 || n >= 100) return americanToDecimal(n) || 1.9;
           return n;
         };
-        const previewBtns = [];
-        allMkts.slice(0, 6).forEach(mk => {
-          (mk.outcomes || []).slice(0, 2).forEach(o => {
+        const labelMarketKey = (key) => {
+          const k = String(key || '').toLowerCase();
+          if (k === 'h2h') return 'Ganador (ML)';
+          if (k === 'spreads') return 'Hándicap (Spread)';
+          if (k === 'totals') return 'Totales del partido';
+          if (k.includes('team_total')) return 'Total por equipo';
+          if (k.includes('alternate_spreads')) return 'Hándicaps alternativos';
+          if (k.includes('alternate_totals')) return 'Totales alternativos';
+          return key.replace(/_/g, ' ').toUpperCase();
+        };
+        const sections = [];
+        const seenKeys = new Set();
+        allMkts.forEach(mk => {
+          const mkKey = mk.key || 'mercado';
+          if (seenKeys.has(mkKey) || sections.length >= 6) return;
+          seenKeys.add(mkKey);
+          const btns = [];
+          (mk.outcomes || []).slice(0, 6).forEach(o => {
             const nameStr = String(o.name || '').trim();
-            const descStr = String(o.description || '').trim();
-            const pName = (descStr && descStr.toLowerCase() !== nameStr.toLowerCase()) ? `${descStr} ` : '';
+            const descStr = String(o.description || o.team || '').trim();
+            const pName = (descStr && descStr.toLowerCase() !== nameStr.toLowerCase()) ? `${descStr} · ` : '';
             const pt = (o.point !== undefined && o.point !== null && o.point !== '') ? ` ${o.point}` : '';
             const lbl = `${pName}${nameStr}${pt}`.trim();
             const odd = normPropOdd(o.price);
-            if (previewBtns.length < 10) {
-              previewBtns.push(`<button type="button" onclick="togglePick('${m.id}','prop','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
-            }
+            btns.push(`<button type="button" onclick="togglePick('${m.id}','prop','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
           });
+          if (btns.length > 0) {
+            sections.push(`
+              <div class="space-y-1">
+                <div class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">${labelMarketKey(mkKey)}</div>
+                <div class="flex flex-wrap gap-1.5">${btns.join('')}</div>
+              </div>
+            `);
+          }
         });
         proplineHtmlMap[matchId] = `
-          <div class="space-y-1.5">
+          <div class="space-y-2">
             <div class="text-[#F59E0B] font-mono-num text-[10px] font-bold">Props/Mercados (${uniqKeys.length} tipos): ${uniqKeys.slice(0, 8).join(', ')}</div>
-            <div class="flex flex-wrap gap-1.5">${previewBtns.join('') || '<span class="text-[#A1A1AA] text-[10px]">Sin props disponibles en este momento.</span>'}</div>
+            ${sections.join('') || '<span class="text-[#A1A1AA] text-[10px]">Sin props disponibles en este momento.</span>'}
           </div>`;
       } catch (err) {
         proplineHtmlMap[matchId] = `<span class="text-[#EF4444]">Error al cargar props: ${err.message}</span>`;
