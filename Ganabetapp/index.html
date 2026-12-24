@@ -1942,9 +1942,12 @@
         }
       } catch (e) {}
 
-      const sep = path.includes('?') ? '&' : '?';
       const url = `/api/pitchapi?path=${encodeURIComponent(path)}`;
-      const res = await fetch(url);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      let res;
+      try { res = await fetch(url, { signal: ctrl.signal }); }
+      finally { clearTimeout(timer); }
       if (!res.ok) throw new Error(`PitchAPI HTTP ${res.status}`);
       const data = await res.json();
       try {
@@ -2044,8 +2047,9 @@
         // En ese caso mostramos la proyección histórica en vez de guiones.
         const allEmpty = [xgH, xgA, shH, shA, sotH, sotA, possH, possA].every(v => v === '--' || v === null || v === undefined || v === '');
         if (allEmpty) {
+          // projectPitchApiFutureMatch escribe directo en el DOM;
+          // no re-renderizar aquí o se sobrescribe con el texto de carga.
           await projectPitchApiFutureMatch(matchId);
-          renderMatches();
           return;
         }
 
