@@ -1021,10 +1021,10 @@
 
     let apiKeys = {
       pinnfeed: 'ps_live_wMnBQtVg8o5xKkBS0aBXVuPpTyVcNFIS4Uggs7QxWnw',
-      apisports: 'ad5c9116292b058345b0609cea7b8da0',
+      apisports: '',
       sportapi: '',
       footballcharts: 'fc_suFKnaKMzQTws9bPlJDT7pFldLJ6hbJz',
-      propline: '42ace6db2569d3aa3eaf94f38c65c095',
+      propline: '',
       bzzoiro: '85266f193d8d9fd483e711df8120fde586b619c5'
     };
 
@@ -1204,7 +1204,7 @@
 
       const resolved = appState.tickets.filter(t => t.status !== 'pending');
       const staked = resolved.reduce((a, t) => a + t.stake, 0);
-      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? t.stake : 0), 0);
+      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? (Number(t.cashoutValue ?? t.stake) || 0) : 0), 0);
       const profit = returned - staked;
       const yld = staked > 0 ? (profit / staked) * 100 : 0;
       const won = resolved.filter(t => t.status === 'won').length;
@@ -2008,7 +2008,7 @@
     async function loadPitchApiTeamStats(pitchMatchId) {
       if (!pitchMatchId) return null;
       try {
-        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/stats`);
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/team-stats`);
       } catch (e) {
         return null;
       }
@@ -2031,14 +2031,23 @@
           loadPitchApiShotSummary(pitchId),
           loadPitchApiTeamStats(pitchId)
         ]);
-        const xgH = tStats?.expected_goals?.home ?? '--';
-        const xgA = tStats?.expected_goals?.away ?? '--';
-        const shH = tStats?.total_shots?.home ?? tStats?.ShotsOnTarget?.home ?? '--';
-        const shA = tStats?.total_shots?.away ?? tStats?.ShotsOnTarget?.away ?? '--';
-        const sotH = tStats?.ShotsOnTarget?.home ?? tStats?.expected_goals_on_target?.home ?? '--';
-        const sotA = tStats?.ShotsOnTarget?.away ?? tStats?.expected_goals_on_target?.away ?? '--';
-        const possH = tStats?.BallPossesion?.home ?? '--';
-        const possA = tStats?.BallPossesion?.away ?? '--';
+        const xgH = adv?.xg?.home ?? adv?.home_xg ?? tStats?.home?.xg ?? '--';
+        const xgA = adv?.xg?.away ?? adv?.away_xg ?? tStats?.away?.xg ?? '--';
+        const shH = shots?.home?.total ?? tStats?.home?.shots ?? '--';
+        const shA = shots?.away?.total ?? tStats?.away?.shots ?? '--';
+        const sotH = shots?.home?.on_target ?? tStats?.home?.shots_on_target ?? '--';
+        const sotA = shots?.away?.on_target ?? tStats?.away?.shots_on_target ?? '--';
+        const possH = tStats?.home?.possession ?? adv?.possession?.home ?? '--';
+        const possA = tStats?.away?.possession ?? adv?.possession?.away ?? '--';
+
+        // Partido futuro: PitchAPI responde 200 pero sin stats del partido.
+        // En ese caso mostramos la proyección histórica en vez de guiones.
+        const allEmpty = [xgH, xgA, shH, shA, sotH, sotA, possH, possA].every(v => v === '--' || v === null || v === undefined || v === '');
+        if (allEmpty) {
+          await projectPitchApiFutureMatch(matchId);
+          renderMatches();
+          return;
+        }
 
         pitchApiHtmlMap[matchId] = `
           <div class="space-y-1 font-mono-num text-[11px]">
@@ -2115,14 +2124,9 @@
       }
     }
 
-    async function loadTeamAverages(teamId, leagueId, season = '2026/2027', limit = 8, isFallback = false) {
+    async function loadTeamAverages(teamId, leagueId, season = '2026/2027', limit = 8) {
       const matches = await loadTeamLastMatches(teamId, leagueId, season, limit);
-      if (matches.length === 0) {
-        if (!isFallback && season !== '2025/2026') {
-          return loadTeamAverages(teamId, leagueId, '2025/2026', limit, true);
-        }
-        return null;
-      }
+      if (matches.length === 0) return null;
 
       let corners = 0, xg = 0, xgot = 0, shotsOnTarget = 0, fieldTilt = 0, boxEntries = 0, vaep = 0;
       let countStats = 0, countAdv = 0;
@@ -2130,23 +2134,18 @@
       for (const m of matches) {
         try {
           const stats = await loadPitchApiTeamStats(m.id);
-          const hasCorners = stats?.corners?.home !== undefined && stats?.corners?.away !== undefined;
-          const hasXg = stats?.expected_goals?.home !== undefined && stats?.expected_goals?.away !== undefined;
-          const hasXgot = stats?.expected_goals_on_target?.home !== undefined && stats?.expected_goals_on_target?.away !== undefined;
-          const hasSot = stats?.ShotsOnTarget?.home !== undefined && stats?.ShotsOnTarget?.away !== undefined;
-
-          if (hasCorners || hasXg || hasXgot || hasSot) {
-            if (hasCorners) corners += Number(stats.corners.home) + Number(stats.corners.away);
-            if (hasXg) xg += Number(stats.expected_goals.home) + Number(stats.expected_goals.away);
-            if (hasXgot) xgot += Number(stats.expected_goals_on_target.home) + Number(stats.expected_goals_on_target.away);
-            if (hasSot) shotsOnTarget += Number(stats.ShotsOnTarget.home) + Number(stats.ShotsOnTarget.away);
+          if (stats?.corners) {
+            corners += Number(stats.corners.home) + Number(stats.corners.away);
+            xg += Number(stats.expected_goals?.home || 0) + Number(stats.expected_goals?.away || 0);
+            xgot += Number(stats.expected_goals_on_target?.home || 0) + Number(stats.expected_goals_on_target?.away || 0);
+            shotsOnTarget += Number(stats.ShotsOnTarget?.home || 0) + Number(stats.ShotsOnTarget?.away || 0);
             countStats++;
           }
         } catch (e) {}
 
         try {
           const adv = await loadPitchApiAdvanced(m.id);
-          const teamAdv = Array.isArray(adv) ? adv.find(t => t.teamId === teamId) : null;
+          const teamAdv = adv.find(t => t.teamId === teamId);
           if (teamAdv) {
             fieldTilt += teamAdv.fieldTilt || 0;
             boxEntries += teamAdv.boxEntries || 0;
@@ -2156,8 +2155,7 @@
         } catch (e) {}
       }
 
-      const result = {
-        season,
+      return {
         matches: matches.length,
         cornersAvg: countStats > 0 ? +(corners / countStats).toFixed(1) : null,
         xgAvg: countStats > 0 ? +(xg / countStats).toFixed(2) : null,
@@ -2167,18 +2165,6 @@
         boxEntriesAvg: countAdv > 0 ? +(boxEntries / countAdv).toFixed(1) : null,
         vaepAvg: countAdv > 0 ? +(vaep / countAdv).toFixed(2) : null
       };
-
-      const allStatsEmpty =
-        result.cornersAvg === null &&
-        result.xgAvg === null &&
-        result.xgotAvg === null &&
-        result.shotsOnTargetAvg === null;
-
-      if (allStatsEmpty && !isFallback && season !== '2025/2026') {
-        return loadTeamAverages(teamId, leagueId, '2025/2026', limit, true);
-      }
-
-      return result;
     }
 
     async function projectPitchApiFutureMatch(matchId) {
@@ -3026,6 +3012,7 @@
       const t = appState.tickets[idx];
       if (t.status === 'pending') appState.bankroll += Number(t.stake) || 0;
       else if (t.status === 'won') appState.bankroll -= Number(t.potentialReturn) || 0;
+      else if (t.status === 'push') appState.bankroll -= Number(t.cashoutValue ?? t.stake) || 0;
       appState.tickets.splice(idx, 1);
       saveState(); updateBankrollUI(); renderTickets();
       showToast(`Ticket # ${id} eliminado`, 'warning');
@@ -3158,8 +3145,23 @@
         </div>`;
       }).join('');
     }
-    function exportCSV() { showToast('Exportación CSV lista', 'success'); }
+    function exportCSV() {
+      const rows = [['id','fecha','estado','stake','cuota','retorno_potencial','cashout','selecciones']];
+      (appState.tickets || []).forEach(t => {
+        const picks = (t.picks || []).map(pk => pk.selection || pk.label || '').join(' | ');
+        rows.push([t.id, t.date || t.createdAt || '', t.status || '', t.stake ?? '', t.totalOdds ?? t.odds ?? '', t.potentialReturn ?? '', t.cashoutValue ?? '', picks]);
+      });
+      const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ganabet-tickets.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      showToast('CSV descargado', 'success');
+    }
     function resetSimulation() {
+      if (!confirm('¿Reiniciar la simulación? Se borrarán todos los tickets y el historial. Esta acción no se puede deshacer.')) return;
       appState.tickets = [];
       appState.bankroll = appState.initialBankroll || 10000;
       saveState(); updateBankrollUI(); renderTickets();
@@ -3177,7 +3179,7 @@
     function renderStats() {
       const resolved = appState.tickets.filter(t => t.status !== 'pending');
       const staked = resolved.reduce((a, t) => a + t.stake, 0);
-      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? t.stake : 0), 0);
+      const returned = resolved.reduce((a, t) => a + (t.status === 'won' ? t.potentialReturn : t.status === 'push' ? (Number(t.cashoutValue ?? t.stake) || 0) : 0), 0);
       const profit = returned - staked;
       const yld = staked > 0 ? (profit / staked) * 100 : 0;
       const won = resolved.filter(t => t.status === 'won').length;
