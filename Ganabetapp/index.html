@@ -306,8 +306,11 @@
       text-transform: uppercase;
       color: #FFB020;
     }
-    .ct-leg-status-tag.pending {
-      color: #A1A1AA;
+    .ct-leg-status-tag.won {
+      color: #53D337;
+    }
+    .ct-leg-status-tag.lost {
+      color: #EF4444;
     }
     .ct-push-picker {
       display: flex;
@@ -2644,30 +2647,28 @@
         let iconClass = 'pending';
         let iconGlyph = '•';
         let statusTagHtml = '';
+        let voidTagHtml = '';
 
         if (isPendingTicket) {
           iconClass = 'pending';
           iconGlyph = '•';
-          statusTagHtml = `<div class="ct-leg-status-tag pending">PEND.</div>`;
+          statusTagHtml = '';
         } else if (isPushLeg) {
           iconClass = 'push-void';
           iconGlyph = '=';
+          voidTagHtml = `<div class="ct-leg-void-tag">Push · Void</div>`;
           statusTagHtml = `<div class="ct-leg-status-tag">VOID</div>`;
         } else if (isLost) {
           iconClass = 'fail';
           iconGlyph = '✕';
+          statusTagHtml = `<div class="ct-leg-status-tag lost">LOST</div>`;
         } else if (isWon) {
           iconClass = 'ok';
           iconGlyph = '✓';
-        } else {
-          iconClass = 'pending';
-          iconGlyph = '•';
-          statusTagHtml = `<div class="ct-leg-status-tag pending">PEND.</div>`;
+          statusTagHtml = `<div class="ct-leg-status-tag won">${ticketStatus === 'cashout' ? 'CASH OUT' : 'WON'}</div>`;
         }
 
         const rawSel = String(l.selection || '').trim();
-        const scoreTxt = l.liveScore ? ` · ${l.liveScore}` : '';
-        const voidTagHtml = isPushLeg ? `<div class="ct-leg-void-tag">Push · Void</div>` : '';
 
         return `
           <div class="ct-leg">
@@ -2676,7 +2677,7 @@
               <div class="min-w-0">
                 <div class="ct-leg-sel">${rawSel}</div>
                 ${voidTagHtml}
-                <div class="ct-leg-event">${l.event || ''}${scoreTxt}</div>
+                <div class="ct-leg-event">${l.event || ''}</div>
                 <div class="ct-leg-market">${formatDkLegMarket(rawSel)}</div>
               </div>
             </div>
