@@ -1099,6 +1099,8 @@
     let mcHtmlMap = {};
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
+    let pitchApiHtmlMap = {};
+    let pitchCornersHtmlMap = {};
 
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -1923,6 +1925,158 @@
       togglePick(matchId, 'corners', label, odd);
     }
 
+    // ==================== PITCHAPI (ADVANCED STATS, SHOTS & CORNERS) ====================
+    function pitchCacheKey(suffix) {
+      return `${CACHE_PREFIX}pitchapi_${suffix}`;
+    }
+
+    async function pitchApiFetch(path, ttlMs = 15 * 60 * 1000) {
+      const cKey = pitchCacheKey(path.replace(/[^a-zA-Z0-9_-]/g, '_'));
+      try {
+        const cached = localStorage.getItem(cKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && parsed.ts && (Date.now() - parsed.ts < ttlMs)) {
+            return parsed.data;
+          }
+        }
+      } catch (e) {}
+
+      const sep = path.includes('?') ? '&' : '?';
+      const url = `/api/pitchapi?path=${encodeURIComponent(path)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`PitchAPI HTTP ${res.status}`);
+      const data = await res.json();
+      try {
+        localStorage.setItem(cKey, JSON.stringify({ ts: Date.now(), data }));
+      } catch (e) {}
+      return data;
+    }
+
+    async function resolvePitchApiMatchId(m) {
+      if (!m) return null;
+      if (m.pitchApiId) return m.pitchApiId;
+      try {
+        const q = encodeURIComponent(`${m.home} ${m.away}`);
+        const data = await pitchApiFetch(`matches/search?q=${q}`, 30 * 60 * 1000);
+        const list = Array.isArray(data) ? data : (data.matches || data.data || data.results || []);
+        const hit = list.find(ev => {
+          const h = ev.home_team || ev.homeTeam?.name || ev.home || '';
+          const a = ev.away_team || ev.awayTeam?.name || ev.away || '';
+          return teamNamesMatch(h, m.home) && teamNamesMatch(a, m.away);
+        });
+        if (hit) {
+          m.pitchApiId = String(hit.id || hit.match_id || '');
+          return m.pitchApiId;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    async function loadPitchApiAdvanced(pitchMatchId) {
+      if (!pitchMatchId) return null;
+      try {
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/advanced`);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function loadPitchApiShotSummary(pitchMatchId) {
+      if (!pitchMatchId) return null;
+      try {
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/shots`);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function loadPitchApiTeamStats(pitchMatchId) {
+      if (!pitchMatchId) return null;
+      try {
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/team-stats`);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function renderPitchApiForMatch(matchId) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+      pitchApiHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Consultando PitchAPI (xG, tiros, stats avanzados)...</span>`;
+      renderMatches();
+      try {
+        const pitchId = await resolvePitchApiMatchId(m);
+        if (!pitchId) {
+          pitchApiHtmlMap[matchId] = `<span class="text-[#F59E0B]">Partido no encontrado en PitchAPI (${m.home} vs ${m.away}).</span>`;
+          renderMatches();
+          return;
+        }
+        const [adv, shots, tStats] = await Promise.all([
+          loadPitchApiAdvanced(pitchId),
+          loadPitchApiShotSummary(pitchId),
+          loadPitchApiTeamStats(pitchId)
+        ]);
+        const xgH = adv?.xg?.home ?? adv?.home_xg ?? tStats?.home?.xg ?? '--';
+        const xgA = adv?.xg?.away ?? adv?.away_xg ?? tStats?.away?.xg ?? '--';
+        const shH = shots?.home?.total ?? tStats?.home?.shots ?? '--';
+        const shA = shots?.away?.total ?? tStats?.away?.shots ?? '--';
+        const sotH = shots?.home?.on_target ?? tStats?.home?.shots_on_target ?? '--';
+        const sotA = shots?.away?.on_target ?? tStats?.away?.shots_on_target ?? '--';
+        const possH = tStats?.home?.possession ?? adv?.possession?.home ?? '--';
+        const possA = tStats?.away?.possession ?? adv?.possession?.away ?? '--';
+
+        pitchApiHtmlMap[matchId] = `
+          <div class="space-y-1 font-mono-num text-[11px]">
+            <div class="text-[#10B981] font-bold">PitchAPI · ID ${pitchId}</div>
+            <div class="text-[#FAFAFA]">xG: <strong class="text-[#3B82F6]">${xgH} - ${xgA}</strong> · Posesión: <strong>${possH}% - ${possA}%</strong></div>
+            <div class="text-[#A1A1AA]">Tiros: <strong class="text-[#FAFAFA]">${shH} - ${shA}</strong> · A puerta: <strong class="text-[#10B981]">${sotH} - ${sotA}</strong></div>
+          </div>`;
+      } catch (err) {
+        pitchApiHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PitchAPI: ${err.message}</span>`;
+      }
+      renderMatches();
+    }
+
+    async function renderPitchApiCorners(matchId) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+      pitchCornersHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Calculando proyección de córners (PitchAPI)...</span>`;
+      renderMatches();
+      try {
+        const pitchId = await resolvePitchApiMatchId(m);
+        if (!pitchId) {
+          pitchCornersHtmlMap[matchId] = `<span class="text-[#F59E0B]">Sin proyección de córners en PitchAPI para este partido.</span>`;
+          renderMatches();
+          return;
+        }
+        const tStats = await loadPitchApiTeamStats(pitchId);
+        const cH = Number(tStats?.home?.corners_avg ?? tStats?.home?.corners ?? 4.8);
+        const cA = Number(tStats?.away?.corners_avg ?? tStats?.away?.corners ?? 4.2);
+        const cTotal = (cH + cA).toFixed(1);
+        const sugLine = (Math.round((cH + cA - 0.5) * 2) / 2).toFixed(1);
+
+        pitchCornersHtmlMap[matchId] = `
+          <div class="space-y-1.5 font-mono-num text-[11px]">
+            <div class="text-[#3B82F6] font-bold">PitchAPI Córners · Proy. Total: ${cTotal} (${cH.toFixed(1)} - ${cA.toFixed(1)})</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="addPitchCornerPick('${m.id}','over','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#10B981]">↑ Over ${sugLine} Córners (1.90)</button>
+              <button type="button" onclick="addPitchCornerPick('${m.id}','under','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#EF4444]">↓ Under ${sugLine} Córners (1.90)</button>
+            </div>
+          </div>`;
+      } catch (err) {
+        pitchCornersHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PitchAPI Córners: ${err.message}</span>`;
+      }
+      renderMatches();
+    }
+
+    function addPitchCornerPick(matchId, side, line, odd) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+      const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Córners`;
+      togglePick(matchId, 'corners', label, Number(odd) || 1.90);
+    }
+
     function toggleManualPickBox() {
       const box = document.getElementById('manualPickBox');
       const icon = document.getElementById('manualPickToggleIcon');
@@ -2072,6 +2226,8 @@
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px]">${mcHtmlMap[m.id] || `<span class="text-[11px] text-[#A1A1AA]">Simulación Monte Carlo (2,000 corridas)</span>`}</div><button type="button" onclick="runMonteCarloForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Simular MC</button></div>
                 ${!isBasket ? `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${bzzoiroHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Predicciones IA Bzzoiro (≥80%) y córners esperados</span>`}</div><button type="button" onclick="loadBzzoiroForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#F59E0B] transition shrink-0">Ver IA Bzzoiro</button></div>` : ''}
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${proplineHtmlMap[m.id] || `<span class="text-[#A1A1AA]">${isBasket ? 'Player Props y más mercados NBA (PropLine)' : 'Momios reales de Córners y BTTS (PropLine)'}</span>`}</div><button type="button" onclick="loadPropLineForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Cargar PropLine</button></div>
+                ${!isBasket ? `<div id="pitchApiBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchApiHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Stats avanzados, xG y resumen de tiros (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Ver PitchAPI</button></div>` : ''}
+                ${!isBasket ? `<div id="pitchCornersBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchCornersHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Proyección y líneas de córners (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiCorners('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Córners PitchAPI</button></div>` : ''}
               </div>
             ` : ''}
           </div>
