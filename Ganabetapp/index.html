@@ -1953,23 +1953,37 @@
       return data;
     }
 
-    async function resolvePitchApiMatchId(m) {
+        async function resolvePitchApiMatchId(m) {
       if (!m) return null;
       if (m.pitchApiId) return m.pitchApiId;
-      try {
-        const q = encodeURIComponent(`${m.home} ${m.away}`);
-        const data = await pitchApiFetch(`matches/search?q=${q}`, 30 * 60 * 1000);
-        const list = Array.isArray(data) ? data : (data.matches || data.data || data.results || []);
-        const hit = list.find(ev => {
-          const h = ev.home_team || ev.homeTeam?.name || ev.home || '';
-          const a = ev.away_team || ev.awayTeam?.name || ev.away || '';
-          return teamNamesMatch(h, m.home) && teamNamesMatch(a, m.away);
-        });
-        if (hit) {
-          m.pitchApiId = String(hit.id || hit.match_id || '');
-          return m.pitchApiId;
-        }
-      } catch (e) {}
+
+      let base;
+      if (m.commenceTime) {
+        base = new Date(m.commenceTime);
+      } else if (m.dateKey && m.dateKey.includes('/')) {
+        const [dd, mm] = m.dateKey.split('/');
+        const year = new Date().getFullYear();
+        base = new Date(`${year}-${mm}-${dd}T12:00:00Z`);
+      } else {
+        base = new Date();
+      }
+
+      const dates = [-1, 0, 1].map(offset => {
+        const d = new Date(base.getTime() + offset * 86400000);
+        return d.toISOString().slice(0, 10);
+      });
+
+      for (const dateIso of dates) {
+        try {
+          const data = await pitchApiFetch(`date/${dateIso}?status=all`, pitchCacheKey(dateIso, 'date'));
+          const list = data?.data?.matches || [];
+          const hit = list.find(ev =>
+            teamNamesMatch(ev.home_team?.name, m.home) &&
+            teamNamesMatch(ev.away_team?.name, m.away)
+          );
+          if (hit) { m.pitchApiId = hit.id; return hit.id; }
+        } catch (e) {}
+      }
       return null;
     }
 
