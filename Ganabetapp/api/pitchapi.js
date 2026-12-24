@@ -1,5 +1,5 @@
-// api/pitchapi.js — Proxy serverless PitchAPI (Vercel)
-// Base: https://api.pitchapi.dev/v1 · Header: X-API-KEY
+// api/pitchapi.js — Proxy serverless PitchAPI (Vercel) v2
+// Reenvía correctamente el path + query embebido (?status=all / ?status=upcoming)
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -11,23 +11,33 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Missing PITCHAPI_API_KEY' });
   }
 
-  const path = String(req.query.path || '').replace(/^\/+/, '');
-  if (!path) {
-    return res.status(400).json({ error: 'Missing path (?path=matches/m_xxx/advanced)' });
+  const pathParam = String(req.query.path || '').replace(/^\/+/, '');
+  if (!pathParam) {
+    return res.status(400).json({ error: 'Missing path' });
   }
 
   const BASE_URL = process.env.PITCHAPI_BASE_URL || 'https://api.pitchapi.dev/v1';
-  const targetUrl = `${BASE_URL}/${path}`;
 
-  // Reenviar todos los query params excepto path y apiKey
-  const forward = new URLSearchParams();
+  // El path puede traer su propio query (?status=all)
+  const [pathOnly, inlineQuery] = pathParam.split('?');
+  const targetUrl = new URL(`${BASE_URL}/${pathOnly}`);
+
+  // 1) Query embebido en el path
+  if (inlineQuery) {
+    new URLSearchParams(inlineQuery).forEach((v, k) => {
+      targetUrl.searchParams.append(k, v);
+    });
+  }
+
+  // 2) Query externo del proxy (excepto path y apiKey)
   Object.entries(req.query).forEach(([k, v]) => {
-    if (k !== 'path' && k !== 'apiKey') forward.append(k, v);
+    if (k !== 'path' && k !== 'apiKey') {
+      targetUrl.searchParams.append(k, v);
+    }
   });
-  const finalUrl = forward.toString() ? `${targetUrl}?${forward.toString()}` : targetUrl;
 
   try {
-    const upstream = await fetch(finalUrl, {
+    const upstream = await fetch(targetUrl.toString(), {
       method: 'GET',
       headers: {
         'X-API-KEY': apiKey,
@@ -38,12 +48,14 @@ export default async function handler(req, res) {
 
     const text = await upstream.text();
     let data;
-    try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { raw: text };
+    }
 
-    // Cache edge 60s para ahorrar cuota
     res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=30');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
     return res.status(upstream.status).json(data);
   } catch (err) {
