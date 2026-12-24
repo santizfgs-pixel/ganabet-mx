@@ -441,6 +441,91 @@
     .ct-btn-won { background: rgba(83, 211, 55, 0.14); border-color: rgba(83, 211, 55, 0.45); color: #53D337; }
     .ct-btn-lost { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #EF4444; }
     .ct-btn-push { background: #27272A; border-color: #3F3F46; color: #FAFAFA; }
+  
+    /* ==================== MODO EDICIÓN / LIQUIDACIÓN MANUAL ==================== */
+    .tme-panel {
+      background: #0A0A0A;
+      border: 1px solid #26262A;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tme-leg-card {
+      background: #141416;
+      border: 1px solid #26262A;
+      border-radius: 10px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tme-input,
+    .tme-select {
+      width: 100%;
+      background: #0A0A0A;
+      border: 1px solid #26262A;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11px;
+      color: #FAFAFA;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tme-input:focus,
+    .tme-select:focus {
+      outline: none;
+      border-color: #3B82F6;
+    }
+    .tme-status-group {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .tme-st-btn {
+      padding: 5px 2px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid #26262A;
+      background: #0A0A0A;
+      color: #A1A1AA;
+      cursor: pointer;
+    }
+    .tme-st-btn.active-won {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: #10B981;
+      color: #10B981;
+    }
+    .tme-st-btn.active-lost {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: #EF4444;
+      color: #EF4444;
+    }
+    .tme-st-btn.active-push {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: #3B82F6;
+      color: #60A5FA;
+    }
+    .tme-st-btn.active-pending {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: #F59E0B;
+      color: #F59E0B;
+    }
+    .tme-footer-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .tme-label {
+      display: block;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #A1A1AA;
+      margin-bottom: 3px;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#0A0A0A] text-[#FAFAFA]">
@@ -656,7 +741,7 @@
           <button id="autoSettleApiSportsBtn" onclick="autoSettleWithApiSports()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#3B82F6] transition">API-SPORTS (En vivo / FT)</button>
           <button id="autoSettleSportApiBtn" onclick="autoSettleWithSportApi()" class="px-3 py-1.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-xs font-display uppercase font-bold tracking-wider text-[#F59E0B] transition">SportAPI (147 ligas)</button>
           <button id="autoSettleSofascoreBtn" onclick="autoSettleWithSofascore()" class="px-3 py-1.5 rounded-xl bg-[#A855F7]/15 border border-[#A855F7]/40 hover:bg-[#A855F7]/25 text-xs font-display uppercase font-bold tracking-wider text-[#A855F7] transition">Sofascore (Global)</button>
-          <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar Marcadores</button>
+          <button id="toggleTicketEditModeBtn" onclick="toggleTicketEditMode()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Modo Editar / Liquidar Manual</button>
           <button id="toggleAllTicketsBtn" onclick="toggleAllTickets()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition">Expandir todos</button>
           <button type="button" onclick="openClassicTicketFromSlip()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#60A5FA] transition">Ver / Compartir Ticket Clásico</button>
           <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#10B981] text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Exportar CSV</button>
@@ -2417,7 +2502,176 @@
       showToast(`Cash Out registrado: ${formatMoney(val)}`, 'warning');
     }
     function setTicketFilter(f) { ticketFilter = f; renderTickets(); }
-    function toggleTicketEditMode() { ticketEditMode = !ticketEditMode; renderTickets(); }
+    // ==================== MODO EDICIÓN / LIQUIDACIÓN MANUAL (JS) ====================
+    function parseFlexibleOdd(rawValue) {
+      const str = String(rawValue || '').trim();
+      if (!str) return null;
+      if (appState.oddsFormat === 'american' || str.startsWith('+') || str.startsWith('-')) {
+        const dec = americanToDecimal(str);
+        return dec && dec > 1 ? Number(dec.toFixed(2)) : null;
+      }
+      const num = parseFloat(str);
+      return !isNaN(num) && num > 1 ? Number(num.toFixed(2)) : null;
+    }
+
+    function toggleTicketEditMode() {
+      ticketEditMode = !ticketEditMode;
+      const btn = document.getElementById('toggleTicketEditModeBtn');
+      if (btn) {
+        btn.className = ticketEditMode
+          ? 'px-3 py-1.5 rounded-xl bg-[#3B82F6] border border-[#60A5FA] text-xs font-display uppercase font-bold tracking-wider text-white transition'
+          : 'px-3 py-1.5 rounded-xl bg-[#1C1C1F] border border-[#26262A] hover:border-[#3B82F6] text-xs font-display uppercase font-bold tracking-wider text-[#FAFAFA] transition';
+        btn.textContent = ticketEditMode ? 'Modo Editar / Liquidar Manual ✓' : 'Modo Editar / Liquidar Manual';
+      }
+      if (ticketEditMode) {
+        appState.tickets.forEach(t => expandedTicketsSet.add(t.id));
+      }
+      renderTickets();
+    }
+
+    function applyTicketBankrollDelta(ticket, prevStatus, prevPayout) {
+      const newStatus = ticket.status;
+      const newPayout = newStatus === 'won'
+        ? (Number(ticket.potentialReturn) || 0)
+        : newStatus === 'push'
+          ? (Number(ticket.cashoutValue ?? ticket.stake) || 0)
+          : 0;
+      if (prevStatus === 'won') appState.bankroll -= (Number(prevPayout) || 0);
+      else if (prevStatus === 'push') appState.bankroll -= (Number(prevPayout) || 0);
+      if (newStatus === 'won' || newStatus === 'push') appState.bankroll += newPayout;
+    }
+
+    function recalcTicketFromLegs(ticket, preserveManualReturn = false) {
+      if (!ticket) return;
+      const picks = Array.isArray(ticket.picks) ? ticket.picks : [];
+      const prevStatus = ticket.status;
+      const prevPayout = prevStatus === 'won'
+        ? (Number(ticket.potentialReturn) || 0)
+        : prevStatus === 'push'
+          ? (Number(ticket.cashoutValue ?? ticket.stake) || 0)
+          : 0;
+
+      const combined = picks.length > 0
+        ? picks.reduce((acc, p) => acc * (Number(p.odd || p.odds) > 1 ? Number(p.odd || p.odds) : 1), 1)
+        : (Number(ticket.combinedOdd) || 1);
+      ticket.combinedOdd = Number(combined.toFixed(2));
+
+      if (picks.length > 0) {
+        const statuses = picks.map(p => p.pickStatus || 'pending');
+        const hasLost = statuses.includes('lost');
+        const hasPending = statuses.includes('pending');
+        const hasPush = statuses.includes('push');
+        const allWon = statuses.every(s => s === 'won');
+
+        if (hasLost) ticket.status = 'lost';
+        else if (hasPending) ticket.status = 'pending';
+        else if (hasPush) ticket.status = 'push';
+        else if (allWon) ticket.status = 'won';
+      }
+
+      const stake = Number(ticket.stake) || 0;
+      if (ticket.status === 'lost') {
+        if (!preserveManualReturn && !ticket.manualReturnOverride) ticket.potentialReturn = 0;
+      } else if (ticket.status === 'push') {
+        if (!preserveManualReturn && !ticket.manualReturnOverride) ticket.potentialReturn = Number(stake.toFixed(2));
+      } else {
+        if (!preserveManualReturn && !ticket.manualReturnOverride) {
+          ticket.potentialReturn = Number((stake * ticket.combinedOdd).toFixed(2));
+        }
+      }
+
+      applyTicketBankrollDelta(ticket, prevStatus, prevPayout);
+      saveState();
+      updateBankrollUI();
+    }
+
+    function updateTicketLegField(ticketId, legIdx, field, value) {
+      const t = appState.tickets.find(x => String(x.id) === String(ticketId));
+      if (!t || !Array.isArray(t.picks) || !t.picks[legIdx]) return;
+      const leg = t.picks[legIdx];
+
+      if (field === 'odd') {
+        const dec = parseFlexibleOdd(value);
+        if (!dec) return;
+        leg.odd = dec;
+        leg.odds = dec;
+        recalcTicketFromLegs(t, Boolean(t.manualReturnOverride));
+      } else if (field === 'pickStatus') {
+        leg.pickStatus = value;
+        leg.pushVoid = value === 'push';
+        t.manualReturnOverride = false;
+        recalcTicketFromLegs(t, false);
+      } else {
+        leg[field] = value;
+        saveState();
+      }
+      renderTickets();
+    }
+
+    function updateTicketFooterField(ticketId, field, rawValue) {
+      const t = appState.tickets.find(x => String(x.id) === String(ticketId));
+      if (!t) return;
+      const prevStatus = t.status;
+      const prevPayout = prevStatus === 'won'
+        ? (Number(t.potentialReturn) || 0)
+        : prevStatus === 'push'
+          ? (Number(t.cashoutValue ?? t.stake) || 0)
+          : 0;
+
+      if (field === 'stake') {
+        const v = parseFloat(rawValue);
+        if (isNaN(v) || v < 0) return;
+        t.stake = Number(v.toFixed(2));
+        t.manualReturnOverride = false;
+        t.potentialReturn = Number((t.stake * (Number(t.combinedOdd) || 1)).toFixed(2));
+      } else if (field === 'combinedOdd') {
+        const dec = parseFlexibleOdd(rawValue);
+        if (!dec) return;
+        t.combinedOdd = dec;
+        t.manualReturnOverride = false;
+        t.potentialReturn = Number(((Number(t.stake) || 0) * t.combinedOdd).toFixed(2));
+      } else if (field === 'potentialReturn') {
+        const v = parseFloat(rawValue);
+        if (isNaN(v) || v < 0) return;
+        t.potentialReturn = Number(v.toFixed(2));
+        t.manualReturnOverride = true;
+      }
+
+      applyTicketBankrollDelta(t, prevStatus, prevPayout);
+      saveState();
+      updateBankrollUI();
+    }
+
+    function addManualLegToTicket(ticketId) {
+      const t = appState.tickets.find(x => String(x.id) === String(ticketId));
+      if (!t) return;
+      if (!Array.isArray(t.picks)) t.picks = [];
+      t.picks.push({
+        matchId: `leg_${Date.now()}`,
+        selection: 'Over 9.5 Córners',
+        event: 'Equipo Local vs Equipo Visita',
+        market: 'Córners',
+        type: 'corners',
+        odd: 1.90,
+        pickStatus: 'pending',
+        liveScore: ''
+      });
+      expandedTicketsSet.add(t.id);
+      recalcTicketFromLegs(t, Boolean(t.manualReturnOverride));
+      renderTickets();
+      showToast('Leg manual agregado al ticket', 'success');
+    }
+
+    function removeLegFromTicket(ticketId, legIdx) {
+      const t = appState.tickets.find(x => String(x.id) === String(ticketId));
+      if (!t || !Array.isArray(t.picks) || t.picks.length <= 1) {
+        return showToast('El ticket debe tener al menos 1 leg', 'warning');
+      }
+      t.picks.splice(legIdx, 1);
+      recalcTicketFromLegs(t, Boolean(t.manualReturnOverride));
+      renderTickets();
+      showToast('Leg eliminado', 'warning');
+    }
     function toggleAllTickets() {
       if (expandedTicketsSet.size === appState.tickets.length) expandedTicketsSet.clear();
       else appState.tickets.forEach(t => expandedTicketsSet.add(t.id));
@@ -2484,7 +2738,80 @@
                 const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
                 return `<div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0"><div class="min-w-0"><div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div><div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div></div><div class="text-right shrink-0"><div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div><div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div></div></div>`;
               }).join('')}</div>
-              ${ticketEditMode ? `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2 space-y-1"><div class="text-[10px] font-display uppercase font-bold text-[#A1A1AA]">Marcador / Notas</div><input type="text" value="${(t.scoreNote || '').replace(/"/g, '&quot;')}" oninput="const tk=appState.tickets.find(x=>String(x.id)==='${t.id}');if(tk){tk.scoreNote=this.value;saveState();}" placeholder="Ej. 2-1 · 8 corners" class="w-full rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-[11px] text-[#FAFAFA]" /></div>` : (t.scoreNote ? `<div class="text-[10px] text-[#3B82F6]">Marcador: ${t.scoreNote}</div>` : '')}
+              ${ticketEditMode ? `
+                <div class="tme-panel">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6]">Edición / Liquidación Manual</span>
+                    <button type="button" onclick="addManualLegToTicket('${t.id}')" class="px-2 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold text-[#60A5FA]">+ Agregar leg manual</button>
+                  </div>
+                  ${picks.map((p, idx) => {
+                    const ps = p.pickStatus || 'pending';
+                    const legOddDisplay = appState.oddsFormat === 'american'
+                      ? decimalToAmerican(p.odd || p.odds || 1.90)
+                      : (Number(p.odd || p.odds || 1.90)).toFixed(2);
+                    const curMarket = p.market || formatDkLegMarket(p.selection).split('·')[0].trim();
+                    return `
+                      <div class="tme-leg-card">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[9px] font-bold uppercase text-[#A1A1AA]">Leg ${idx + 1}</span>
+                          <button type="button" onclick="removeLegFromTicket('${t.id}', ${idx})" class="text-[10px] text-[#EF4444] hover:underline">Quitar</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          <div>
+                            <label class="tme-label">Selección / Línea</label>
+                            <input type="text" class="tme-input" value="${String(p.selection || '').replace(/"/g, '&quot;')}" onchange="updateTicketLegField('${t.id}', ${idx}, 'selection', this.value)" placeholder="Ej. Over 9.5 Córners" />
+                          </div>
+                          <div>
+                            <label class="tme-label">Partido / Evento</label>
+                            <input type="text" class="tme-input" value="${String(p.event || '').replace(/"/g, '&quot;')}" onchange="updateTicketLegField('${t.id}', ${idx}, 'event', this.value)" placeholder="Local vs Visita" />
+                          </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                          <div>
+                            <label class="tme-label">Mercado</label>
+                            <select class="tme-select" onchange="updateTicketLegField('${t.id}', ${idx}, 'market', this.value)">
+                              ${['Moneyline', 'Total', 'Spread', 'Córners', 'BTTS', 'Doble Oport.', 'Prop'].map(mk => `<option value="${mk}" ${curMarket.toLowerCase().includes(mk.toLowerCase()) ? 'selected' : ''}>${mk}</option>`).join('')}
+                            </select>
+                          </div>
+                          <div>
+                            <label class="tme-label">Momio (${appState.oddsFormat === 'american' ? 'AME' : 'DEC'})</label>
+                            <input type="text" class="tme-input text-right font-bold text-[#10B981]" value="${legOddDisplay}" onchange="updateTicketLegField('${t.id}', ${idx}, 'odd', this.value)" />
+                          </div>
+                        </div>
+                        <div>
+                          <label class="tme-label">Estado del Leg</label>
+                          <div class="tme-status-group">
+                            <button type="button" onclick="updateTicketLegField('${t.id}', ${idx}, 'pickStatus', 'won')" class="tme-st-btn ${ps === 'won' ? 'active-won' : ''}">G</button>
+                            <button type="button" onclick="updateTicketLegField('${t.id}', ${idx}, 'pickStatus', 'lost')" class="tme-st-btn ${ps === 'lost' ? 'active-lost' : ''}">P</button>
+                            <button type="button" onclick="updateTicketLegField('${t.id}', ${idx}, 'pickStatus', 'push')" class="tme-st-btn ${ps === 'push' ? 'active-push' : ''}">Push</button>
+                            <button type="button" onclick="updateTicketLegField('${t.id}', ${idx}, 'pickStatus', 'pending')" class="tme-st-btn ${ps === 'pending' ? 'active-pending' : ''}">Pend.</button>
+                          </div>
+                        </div>
+                        <div>
+                          <label class="tme-label">Marcador / Notas</label>
+                          <input type="text" class="tme-input" value="${String(p.liveScore || '').replace(/"/g, '&quot;')}" onchange="updateTicketLegField('${t.id}', ${idx}, 'liveScore', this.value)" placeholder="Ej. 2-1 FT · 10 córners" />
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                  <div class="pt-2 border-t border-[#26262A] space-y-2">
+                    <div class="tme-footer-grid">
+                      <div>
+                        <label class="tme-label">Stake (MXN)</label>
+                        <input type="number" step="0.01" min="0" class="tme-input font-bold" value="${Number(t.stake || 0).toFixed(2)}" onchange="updateTicketFooterField('${t.id}', 'stake', this.value)" />
+                      </div>
+                      <div>
+                        <label class="tme-label">Momio (${appState.oddsFormat === 'american' ? 'AME' : 'DEC'})</label>
+                        <input type="text" class="tme-input font-bold text-[#60A5FA]" value="${appState.oddsFormat === 'american' ? decimalToAmerican(t.combinedOdd) : Number(t.combinedOdd || 1).toFixed(2)}" onchange="updateTicketFooterField('${t.id}', 'combinedOdd', this.value)" />
+                      </div>
+                      <div>
+                        <label class="tme-label">Retorno ${t.manualReturnOverride ? '(Manual)' : ''}</label>
+                        <input type="number" step="0.01" min="0" class="tme-input font-bold text-[#10B981]" value="${Number(t.potentialReturn || 0).toFixed(2)}" onchange="updateTicketFooterField('${t.id}', 'potentialReturn', this.value)" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ` : (t.scoreNote ? `<div class="text-[10px] text-[#3B82F6]">Marcador: ${t.scoreNote}</div>` : '')}
               <div class="pt-2 border-t border-[#26262A] space-y-1 text-[11px]">
                 <div class="flex justify-between"><span class="text-[#A1A1AA]">Wager:</span><strong class="text-[#FAFAFA]">${formatMoney(t.stake)}</strong></div>
                 <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${formatMoney(toWin)}</strong></div>
@@ -2688,11 +3015,11 @@
                 <div class="ct-leg-sel">${rawSel}</div>
                 ${voidTagHtml}
                 <div class="ct-leg-event">${l.event || ''}</div>
-                <div class="ct-leg-market">${formatDkLegMarket(rawSel)}</div>
+                <div class="ct-leg-market">${l.market ? `${l.market} · Main Market` : formatDkLegMarket(rawSel)}</div>
               </div>
             </div>
             <div class="text-right shrink-0">
-              <div class="ct-leg-odd">${decimalToAmerican(l.odd)}</div>
+              <div class="ct-leg-odd">${appState.oddsFormat === 'american' ? decimalToAmerican(l.odd) : formatOdd(l.odd)}</div>
               ${statusTagHtml}
             </div>
           </div>
@@ -2715,6 +3042,7 @@
         odd: Number(p.odd || p.odds) || 1.01,
         pickStatus: p.pickStatus || 'pending',
         liveScore: p.liveScore || '',
+        market: p.market || '',
         pushVoid: Boolean(p.pushVoid)
       }));
       const totalOdd = Number(t.combinedOdd) || legs.reduce((acc, l) => acc * l.odd, 1);
