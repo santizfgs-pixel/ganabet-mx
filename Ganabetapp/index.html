@@ -2008,7 +2008,7 @@
     async function loadPitchApiTeamStats(pitchMatchId) {
       if (!pitchMatchId) return null;
       try {
-        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/team-stats`);
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/stats`);
       } catch (e) {
         return null;
       }
