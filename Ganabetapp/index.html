@@ -2047,7 +2047,11 @@
             <div class="text-[#A1A1AA]">Tiros: <strong class="text-[#FAFAFA]">${shH} - ${shA}</strong> · A puerta: <strong class="text-[#10B981]">${sotH} - ${sotA}</strong></div>
           </div>`;
       } catch (err) {
-        pitchApiHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PitchAPI: ${err.message}</span>`;
+        if (String(err.message).includes('404')) {
+          await projectPitchApiFutureMatch(matchId);
+        } else {
+          pitchApiHtmlMap[matchId] = `<span class="text-[#EF4444]">PitchAPI no disponible: ${err.message}</span>`;
+        }
       }
       renderMatches();
     }
@@ -2079,7 +2083,11 @@
             </div>
           </div>`;
       } catch (err) {
-        pitchCornersHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PitchAPI Córners: ${err.message}</span>`;
+        if (String(err.message).includes('404')) {
+          await projectPitchApiFutureMatch(matchId);
+        } else {
+          pitchCornersHtmlMap[matchId] = `<span class="text-[#EF4444]">PitchAPI Córners no disponible: ${err.message}</span>`;
+        }
       }
       renderMatches();
     }
@@ -2089,6 +2097,132 @@
       if (!m) return;
       const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Córners`;
       togglePick(matchId, 'corners', label, Number(odd) || 1.90);
+    }
+
+    async function loadTeamLastMatches(teamId, leagueId, season, limit = 8) {
+      try {
+        const data = await pitchApiFetch(
+          `leagues/${leagueId}/matches?season=${encodeURIComponent(season)}&status=played`,
+          pitchCacheKey(`${leagueId}_${season}`, 'team_history')
+        );
+        const list = data?.data?.matches || [];
+        return list
+          .filter(m => m.home_team?.id === teamId || m.away_team?.id === teamId)
+          .sort((a, b) => new Date(b.time_utc || 0) - new Date(a.time_utc || 0))
+          .slice(0, limit);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function loadTeamAverages(teamId, leagueId, season = '2026/2027', limit = 8) {
+      const matches = await loadTeamLastMatches(teamId, leagueId, season, limit);
+      if (matches.length === 0) return null;
+
+      let corners = 0, xg = 0, xgot = 0, shotsOnTarget = 0, fieldTilt = 0, boxEntries = 0, vaep = 0;
+      let countStats = 0, countAdv = 0;
+
+      for (const m of matches) {
+        try {
+          const stats = await loadPitchApiTeamStats(m.id);
+          if (stats?.corners) {
+            corners += Number(stats.corners.home) + Number(stats.corners.away);
+            xg += Number(stats.expected_goals?.home || 0) + Number(stats.expected_goals?.away || 0);
+            xgot += Number(stats.expected_goals_on_target?.home || 0) + Number(stats.expected_goals_on_target?.away || 0);
+            shotsOnTarget += Number(stats.ShotsOnTarget?.home || 0) + Number(stats.ShotsOnTarget?.away || 0);
+            countStats++;
+          }
+        } catch (e) {}
+
+        try {
+          const adv = await loadPitchApiAdvanced(m.id);
+          const teamAdv = adv.find(t => t.teamId === teamId);
+          if (teamAdv) {
+            fieldTilt += teamAdv.fieldTilt || 0;
+            boxEntries += teamAdv.boxEntries || 0;
+            vaep += teamAdv.vaepTotal || 0;
+            countAdv++;
+          }
+        } catch (e) {}
+      }
+
+      return {
+        matches: matches.length,
+        cornersAvg: countStats > 0 ? +(corners / countStats).toFixed(1) : null,
+        xgAvg: countStats > 0 ? +(xg / countStats).toFixed(2) : null,
+        xgotAvg: countStats > 0 ? +(xgot / countStats).toFixed(2) : null,
+        shotsOnTargetAvg: countStats > 0 ? +(shotsOnTarget / countStats).toFixed(1) : null,
+        fieldTiltAvg: countAdv > 0 ? +(fieldTilt / countAdv).toFixed(1) : null,
+        boxEntriesAvg: countAdv > 0 ? +(boxEntries / countAdv).toFixed(1) : null,
+        vaepAvg: countAdv > 0 ? +(vaep / countAdv).toFixed(2) : null
+      };
+    }
+
+    async function projectPitchApiFutureMatch(matchId) {
+      const box = document.getElementById(`pitchApiBox_${matchId}`);
+      const cornersBox = document.getElementById(`pitchCornersBox_${matchId}`);
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+
+      const pid = await resolvePitchApiMatchId(m);
+      if (!pid) {
+        if (box) box.innerHTML = `<span class="text-[#F59E0B]">Partido no encontrado en PitchAPI.</span>`;
+        return;
+      }
+
+      const matchDetail = await pitchApiFetch(`matches/${pid}`, pitchCacheKey(pid, 'match'));
+      const homeId = matchDetail?.data?.home_team?.id;
+      const awayId = matchDetail?.data?.away_team?.id;
+      const leagueId = matchDetail?.data?.league?.id;
+      const season = matchDetail?.data?.season || '2026/2027';
+
+      if (!homeId || !awayId || !leagueId) {
+        if (box) box.innerHTML = `<span class="text-[#F59E0B]">Faltan IDs de equipos/liga en PitchAPI.</span>`;
+        return;
+      }
+
+      if (box) box.innerHTML = `<span class="text-[#A1A1AA]">Calculando proyección histórica (últimos 8 partidos)...</span>`;
+
+      const [homeAvg, awayAvg] = await Promise.all([
+        loadTeamAverages(homeId, leagueId, season, 8),
+        loadTeamAverages(awayId, leagueId, season, 8)
+      ]);
+
+      if (!homeAvg && !awayAvg) {
+        if (box) box.innerHTML = `<span class="text-[#F59E0B]">PitchAPI aún no tiene partidos jugados de estos equipos esta temporada.</span>`;
+        return;
+      }
+
+      const cornersProj = (homeAvg?.cornersAvg || 0) + (awayAvg?.cornersAvg || 0);
+      const fieldTiltAvg = ((homeAvg?.fieldTiltAvg || 50) + (100 - (awayAvg?.fieldTiltAvg || 50))) / 2;
+      const xgProj = (homeAvg?.xgAvg || 0) + (awayAvg?.xgAvg || 0);
+      const xgotProj = (homeAvg?.xgotAvg || 0) + (awayAvg?.xgotAvg || 0);
+
+      if (box) {
+        box.innerHTML = `
+          <div class="font-mono-num text-[11px] space-y-1">
+            <div class="text-[#06B6D4] font-bold">PitchAPI · Proyección Histórica (últimos 8)</div>
+            <div class="text-[#FAFAFA]">${m.home}: ${homeAvg?.matches || 0} partidos · Córners avg <strong>${homeAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${homeAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${homeAvg?.fieldTiltAvg ?? '--'}%</strong></div>
+            <div class="text-[#FAFAFA]">${m.away}: ${awayAvg?.matches || 0} partidos · Córners avg <strong>${awayAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${awayAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${awayAvg?.fieldTiltAvg ?? '--'}%</strong></div>
+            <div class="text-[#10B981] mt-1">Proyección partido: Córners <strong>${cornersProj.toFixed(1)}</strong> · xG <strong>${xgProj.toFixed(2)}</strong> · xGOT <strong>${xgotProj.toFixed(2)}</strong> · Field Tilt <strong>${fieldTiltAvg.toFixed(1)}%</strong></div>
+          </div>`;
+      }
+
+      if (cornersBox) {
+        const pOver85 = Math.min(95, Math.max(5, 50 + (cornersProj - 8.5) * 12));
+        const pOver95 = Math.min(95, Math.max(5, 50 + (cornersProj - 9.5) * 12));
+        const pOver105 = Math.min(95, Math.max(5, 50 + (cornersProj - 10.5) * 12));
+        cornersBox.innerHTML = `
+          <div class="font-mono-num text-[11px] space-y-1">
+            <div class="text-[#10B981] font-bold">PitchAPI · Córners Proyectados (histórico)</div>
+            <div class="text-[#FAFAFA]">Proyección: <strong>${cornersProj.toFixed(1)}</strong> córners</div>
+            <div class="text-[#A1A1AA]">Over 8.5: <strong>${pOver85.toFixed(1)}%</strong> · Over 9.5: <strong>${pOver95.toFixed(1)}%</strong> · Over 10.5: <strong>${pOver105.toFixed(1)}%</strong></div>
+            <div class="flex flex-wrap gap-2 mt-1">
+              <button type="button" onclick="addPitchCornerPick('${m.id}','Over 9.5 Córners',1.87)" class="odd-cell rounded-lg px-2 py-1 text-[11px]">+ Over 9.5 Córners <strong>1.87</strong></button>
+              <button type="button" onclick="addPitchCornerPick('${m.id}','Over 10.5 Córners',2.23)" class="odd-cell rounded-lg px-2 py-1 text-[11px]">+ Over 10.5 Córners <strong>2.23</strong></button>
+            </div>
+          </div>`;
+      }
     }
 
     function toggleManualPickBox() {
