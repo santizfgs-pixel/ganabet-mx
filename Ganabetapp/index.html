@@ -2137,19 +2137,23 @@
 
       for (const m of matches) {
         try {
-          const stats = await loadPitchApiTeamStats(m.id);
-          if (stats?.corners) {
-            corners += Number(stats.corners.home) + Number(stats.corners.away);
-            xg += Number(stats.expected_goals?.home || 0) + Number(stats.expected_goals?.away || 0);
-            xgot += Number(stats.expected_goals_on_target?.home || 0) + Number(stats.expected_goals_on_target?.away || 0);
-            shotsOnTarget += Number(stats.ShotsOnTarget?.home || 0) + Number(stats.ShotsOnTarget?.away || 0);
+          const rawStats = await loadPitchApiTeamStats(m.id);
+          const stats = rawStats?.data || rawStats;
+          const cHome = stats?.corners?.home ?? stats?.home?.corners ?? stats?.home_team?.corners;
+          const cAway = stats?.corners?.away ?? stats?.away?.corners ?? stats?.away_team?.corners;
+          if (cHome !== undefined && cAway !== undefined) {
+            corners += Number(cHome) + Number(cAway);
+            xg += Number(stats.expected_goals?.home ?? stats.home?.xg ?? stats.home?.expected_goals ?? 0) + Number(stats.expected_goals?.away ?? stats.away?.xg ?? stats.away?.expected_goals ?? 0);
+            xgot += Number(stats.expected_goals_on_target?.home ?? stats.home?.xgot ?? 0) + Number(stats.expected_goals_on_target?.away ?? stats.away?.xgot ?? 0);
+            shotsOnTarget += Number(stats.ShotsOnTarget?.home ?? stats.home?.shots_on_target ?? 0) + Number(stats.ShotsOnTarget?.away ?? stats.away?.shots_on_target ?? 0);
             countStats++;
           }
         } catch (e) {}
 
         try {
-          const adv = await loadPitchApiAdvanced(m.id);
-          const teamAdv = adv.find(t => t.teamId === teamId);
+          const rawAdv = await loadPitchApiAdvanced(m.id);
+          const adv = rawAdv?.data || rawAdv;
+          const teamAdv = Array.isArray(adv) ? adv.find(t => t.teamId === teamId || t.team_id === teamId) : null;
           if (teamAdv) {
             fieldTilt += teamAdv.fieldTilt || 0;
             boxEntries += teamAdv.boxEntries || 0;
@@ -2221,7 +2225,7 @@
           </div>`;
       }
 
-      if (cornersBox) {
+      if (cornersBox && cornersProj > 0) {
         const pOver85 = Math.min(95, Math.max(5, 50 + (cornersProj - 8.5) * 12));
         const pOver95 = Math.min(95, Math.max(5, 50 + (cornersProj - 9.5) * 12));
         const pOver105 = Math.min(95, Math.max(5, 50 + (cornersProj - 10.5) * 12));
