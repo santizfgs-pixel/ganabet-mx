@@ -2161,13 +2161,15 @@
           const items = (stats?.periods?.[0]?.groups || []).flatMap(g => g.items || []);
           const findItem = re => items.find(it => re.test(it.key || '') || re.test(it.title || ''));
           const cornerItem = findItem(/corner/i);
-          const xgItem = findItem(/expected.?goals|^xg$/i);
+          const xgItem = items.find(it => (/expected.?goals|^xg$/i.test(it.key || '') || /expected goals/i.test(it.title || '')) && !/on.?target/i.test((it.key || '') + (it.title || '')));
+          const xgotItem = findItem(/expected.?goals.?on.?target|xgot/i);
           const sotItem = findItem(/shots.?on.?target/i);
           if (cornerItem) {
             // Solo el valor del propio equipo según si jugó de local o visitante
             const side = stats?.home_team?.id === teamId ? 'home' : 'away';
             corners += Number(cornerItem[side]);
             if (xgItem) xg += Number(xgItem[side]);
+            if (xgotItem) xgot += Number(xgotItem[side]);
             if (sotItem) shotsOnTarget += Number(sotItem[side]);
             countStats++;
           }
@@ -2264,7 +2266,6 @@
             <div class="text-[#FAFAFA]">${m.home}: ${homeAvg?.matches || 0} partidos · Córners avg <strong>${homeAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${homeAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${homeAvg?.fieldTiltAvg ?? '--'}%</strong></div>
             <div class="text-[#FAFAFA]">${m.away}: ${awayAvg?.matches || 0} partidos · Córners avg <strong>${awayAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${awayAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${awayAvg?.fieldTiltAvg ?? '--'}%</strong></div>
             <div class="text-[#10B981] mt-1">Proyección partido: Córners <strong>${cornersProj.toFixed(1)}</strong> · xG <strong>${xgProj.toFixed(2)}</strong> · xGOT <strong>${xgotProj.toFixed(2)}</strong> · Field Tilt <strong>${fieldTiltAvg.toFixed(1)}%</strong></div>
-            ${cornersProj === 0 ? `<div class="text-[#F59E0B] break-all">Debug PitchAPI stats: ${(homeAvg?.debugSample || awayAvg?.debugSample || 'sin datos').replace(/</g, '&lt;')}</div>` : ''}
           </div>`;
       }
 
