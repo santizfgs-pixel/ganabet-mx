@@ -2152,7 +2152,10 @@
       for (const m of matches) {
         try {
           const rawStats = await loadPitchApiTeamStats(m.id);
-          if (!debugSample) debugSample = rawStats ? JSON.stringify(rawStats).slice(0, 400) : 'sin respuesta (null)';
+          if (!debugSample) {
+            const d = rawStats?.data || rawStats;
+            debugSample = d ? JSON.stringify(d.periods?.[0] || d).slice(0, 900) : 'sin respuesta (null)';
+          }
           const stats = rawStats?.data || rawStats;
           const cHome = stats?.corners?.home ?? stats?.home?.corners ?? stats?.home_team?.corners;
           const cAway = stats?.corners?.away ?? stats?.away?.corners ?? stats?.away_team?.corners;
