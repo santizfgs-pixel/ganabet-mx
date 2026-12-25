@@ -1673,8 +1673,8 @@
               <span><strong class="text-[#3B82F6]">O${totLine}: ${(pOv * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">U${totLine}: ${(pUn * 100).toFixed(1)}%</strong></span>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono-num">
-              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home} (ML)</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ph, m.ml?.homeOdd)}% EV</div></div>
-              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away} (ML)</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pa, m.ml?.awayOdd)}% EV</div></div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home} (ML)</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bh, m.ml?.homeOdd)}% EV · mezcla ${(bh * 100).toFixed(1)}%</div></div>
+              <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away} (ML)</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ba, m.ml?.awayOdd)}% EV · mezcla ${(ba * 100).toFixed(1)}%</div></div>
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">Cover ${hSpTxt}</div><div class="text-xs font-bold text-[#3B82F6]">${(pCovH * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pCovH, m.spread?.homeOdd)}% EV</div></div>
               <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">Cover ${aSpTxt}</div><div class="text-xs font-bold text-[#F59E0B]">${(pCovA * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pCovA, m.spread?.awayOdd)}% EV</div></div>
             </div>
@@ -1695,21 +1695,41 @@
       const rho = -0.13;
       const poisPmf = (lam, k) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-lam) * Math.pow(lam, k) / f; };
       const tau = (x, y) => x === 0 && y === 0 ? 1 - lamH * lamA * rho : x === 0 && y === 1 ? 1 + lamH * rho : x === 1 && y === 0 ? 1 + lamA * rho : x === 1 && y === 1 ? 1 - rho : 1;
-      let ph = 0, pd = 0, pa = 0, o25p = 0, bttsp = 0;
+      let ph = 0, pd = 0, pa = 0, o25p = 0, bttsp = 0, oTotP = 0;
+      const totLineDC = Number(m.total?.line) || 2.5;
       for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
         const pr = poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
         if (x > y) ph += pr; else if (x === y) pd += pr; else pa += pr;
         if (x + y > 2.5) o25p += pr;
+        if (x + y > totLineDC) oTotP += pr;
         if (x > 0 && y > 0) bttsp += pr;
       }
-      mcProbsMap[matchId] = { home: ph, draw: pd, away: pa, o25: o25p, btts: bttsp, lamH, lamA };
       const nvH = pH / sum, nvD = pD / sum, nvA = pA / sum;
+      // Mezcla modelo/mercado 50-50: evita EV fantasma cuando el modelo se desvía mucho
+      const bh = (ph + nvH) / 2, bd = (pd + nvD) / 2, ba = (pa + nvA) / 2;
+      mcProbsMap[matchId] = { home: bh, draw: bd, away: ba, o25: o25p, btts: bttsp, lamH, lamA };
       const kellyStake = (prob, odd) => {
         if (!odd || odd <= 1) return 0;
         const k = (prob * odd - 1) / (odd - 1);
         return k > 0 ? Math.min(appState.bankroll * 0.05, appState.bankroll * k * 0.25) : 0;
       };
-      const bestKelly = Math.max(kellyStake(ph, m.ml?.homeOdd), kellyStake(pd, m.ml?.drawOdd), kellyStake(pa, m.ml?.awayOdd));
+      const bestKelly = Math.max(kellyStake(bh, m.ml?.homeOdd), kellyStake(bd, m.ml?.drawOdd), kellyStake(ba, m.ml?.awayOdd));
+      // Veredicto: mejor mercado del partido según EV con probabilidad mezclada
+      const dcOdd = (o1, o2) => (o1 && o2) ? 1 / ((1 / o1) + (1 / o2)) : null;
+      const nvOver = (m.total?.overOdd && m.total?.underOdd) ? (1 / m.total.overOdd) / ((1 / m.total.overOdd) + (1 / m.total.underOdd)) : null;
+      const bOver = nvOver !== null ? (oTotP + nvOver) / 2 : oTotP;
+      const candidates = [
+        { label: `${m.home} ML`, prob: bh, odd: m.ml?.homeOdd },
+        { label: 'Empate', prob: bd, odd: m.ml?.drawOdd },
+        { label: `${m.away} ML`, prob: ba, odd: m.ml?.awayOdd },
+        { label: 'Doble oportunidad 1X', prob: bh + bd, odd: dcOdd(m.ml?.homeOdd, m.ml?.drawOdd) },
+        { label: 'Doble oportunidad X2', prob: bd + ba, odd: dcOdd(m.ml?.awayOdd, m.ml?.drawOdd) },
+        { label: `Over ${totLineDC} goles`, prob: bOver, odd: m.total?.overOdd },
+        { label: `Under ${totLineDC} goles`, prob: 1 - bOver, odd: m.total?.underOdd }
+      ].filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * c.odd - 1) * 100 }));
+      const best = candidates.sort((a, b) => b.ev - a.ev)[0];
+      const rating = !best ? null : best.ev >= 8 ? ['VALE LA PENA', '#10B981'] : best.ev >= 3 ? ['BUENO', '#84CC16'] : best.ev >= 0 ? ['REGULAR', '#F59E0B'] : ['MALO · NO APOSTAR', '#EF4444'];
+      const verdictHtml = best ? `<div class="text-[11px] font-mono-num font-bold" style="color:${rating[1]}">● ${rating[0]} — Mejor opción: ${best.label} @ ${best.odd.toFixed(2)} · Prob ${(best.prob * 100).toFixed(1)}% · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%</div>` : '';
       mcHtmlMap[matchId] = `
         <div class="w-full space-y-2">
           <div class="flex flex-wrap items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
@@ -1718,9 +1738,10 @@
           </div>
           <div class="grid grid-cols-3 gap-2 text-center font-mono-num">
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ph, m.ml?.homeOdd)}% EV</div></div>
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pd, m.ml?.drawOdd)}% EV</div></div>
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bd, m.ml?.drawOdd)}% EV · mezcla ${(bd * 100).toFixed(1)}%</div></div>
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pa, m.ml?.awayOdd)}% EV</div></div>
           </div>
+          ${verdictHtml}
           <div class="text-[10px] font-mono-num text-[#A1A1AA]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${bestKelly > 0 ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(bestKelly)}</span>` : ' · Kelly: sin apuesta'}</div>
         </div>`;
       renderMatches();
