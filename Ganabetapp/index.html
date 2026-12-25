@@ -1100,6 +1100,7 @@
     let mcProbsMap = {}; // matchId -> probabilidades del modelo
     let verdictMap = {}; // matchId -> mejor opción del veredicto
     let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
+    let pitchProjectedMap = {}; // matchId -> true si ya se proyectó PitchAPI
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
     let proplineCornersMap = {}; // matchId -> {line, over, under}
@@ -1844,6 +1845,7 @@
         bzzoiroHtmlMap[matchId] = `<span class="text-[#EF4444]">Error Bzzoiro: ${err.message}</span>`;
       }
       renderMatches();
+      if (mcHtmlMap[matchId] && bzzoiroProbsMap[matchId]) runMonteCarloForMatch(matchId);
     }
 
     async function loadPropLineForMatch(matchId) {
@@ -1914,6 +1916,7 @@
         proplineHtmlMap[matchId] = `<span class="text-[#EF4444]">Error PropLine: ${err.message}</span>`;
       }
       renderMatches();
+      if (pitchProjectedMap[matchId] && proplineCornersMap[matchId]) projectPitchApiFutureMatch(matchId);
     }
 
     async function loadPropLineEventOdds(matchId, sportKey, eventId) {
@@ -2339,8 +2342,9 @@
         return Math.max(0, Math.min(1, 1 - cdf));
       };
 
+      pitchProjectedMap[matchId] = true;
       if (box) {
-        box.innerHTML = `
+        pitchApiHtmlMap[matchId] = `
           <div class="font-mono-num text-[11px] space-y-1">
             <div class="text-[#06B6D4] font-bold">PitchAPI · Proyección Histórica (últimos 8)</div>
             <div class="text-[#FAFAFA]">${m.home}: ${homeAvg?.matches || 0} partidos · Córners <strong>${homeAvg?.cornersAvg ?? '--'}</strong>/${homeAvg?.cornersConcededAvg ?? '--'} · xG <strong>${homeAvg?.xgAvg ?? '--'}</strong>/${homeAvg?.xgConcededAvg ?? '--'} · Field Tilt <strong>${homeAvg?.fieldTiltAvg ?? '--'}%</strong></div>
@@ -2362,7 +2366,7 @@
         } else {
           evHtml = `<div class="text-[#A1A1AA]">Carga PropLine para ver el EV contra la línea real.</div>`;
         }
-        cornersBox.innerHTML = `
+        pitchCornersHtmlMap[matchId] = `
           <div class="font-mono-num text-[11px] space-y-1">
             <div class="text-[#10B981] font-bold">PitchAPI · Córners Proyectados (ataque vs defensa)</div>
             <div class="text-[#FAFAFA]">Proyección: <strong>${cornersProj.toFixed(1)}</strong> córners (${cornersHome.toFixed(1)} - ${cornersAway.toFixed(1)})</div>
@@ -2370,6 +2374,7 @@
             ${evHtml}
           </div>`;
       }
+      renderMatches();
     }
 
     function toggleManualPickBox() {
