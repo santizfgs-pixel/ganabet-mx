@@ -2157,9 +2157,21 @@
             debugSample = d ? JSON.stringify(d.periods?.[0] || d).slice(0, 900) : 'sin respuesta (null)';
           }
           const stats = rawStats?.data || rawStats;
-          const cHome = stats?.corners?.home ?? stats?.home?.corners ?? stats?.home_team?.corners;
-          const cAway = stats?.corners?.away ?? stats?.away?.corners ?? stats?.away_team?.corners;
-          if (cHome === undefined || cAway === undefined) {
+          // Estructura real PitchAPI: data.periods[0].groups[].items[] {key,title,home,away}
+          const items = (stats?.periods?.[0]?.groups || []).flatMap(g => g.items || []);
+          const findItem = re => items.find(it => re.test(it.key || '') || re.test(it.title || ''));
+          const cornerItem = findItem(/corner/i);
+          const xgItem = findItem(/expected.?goals|^xg$/i);
+          const sotItem = findItem(/shots.?on.?target/i);
+          if (cornerItem) {
+            corners += Number(cornerItem.home) + Number(cornerItem.away);
+            if (xgItem) xg += Number(xgItem.home) + Number(xgItem.away);
+            if (sotItem) shotsOnTarget += Number(sotItem.home) + Number(sotItem.away);
+            countStats++;
+          }
+          const cHome = cornerItem ? undefined : (stats?.corners?.home ?? stats?.home?.corners);
+          const cAway = cornerItem ? undefined : (stats?.corners?.away ?? stats?.away?.corners);
+          if (!cornerItem && (cHome === undefined || cAway === undefined)) {
             const found = pitchFindNumbers(stats, /corner/i);
             if (found.length >= 2) {
               corners += found[0] + found[1];
