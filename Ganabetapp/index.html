@@ -1099,6 +1099,7 @@
     let mcHtmlMap = {};
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
+    let proplineCornersMap = {}; // matchId -> {line, over, under}
     let pitchApiHtmlMap = {};
     let pitchCornersHtmlMap = {};
 
@@ -1825,6 +1826,11 @@
             cornersMkt.outcomes.forEach(o => {
               const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Córners`;
               const odd = normPropOdd(o.price);
+              if (o.point !== undefined) {
+                proplineCornersMap[matchId] = proplineCornersMap[matchId] || { line: Number(o.point) };
+                if (/over/i.test(o.name)) proplineCornersMap[matchId].over = odd;
+                if (/under/i.test(o.name)) proplineCornersMap[matchId].under = odd;
+              }
               btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
             });
           }
@@ -2147,6 +2153,7 @@
       if (matches.length === 0) return null;
 
       let corners = 0, xg = 0, xgot = 0, shotsOnTarget = 0, fieldTilt = 0, boxEntries = 0, vaep = 0;
+      let cornersConceded = 0, xgConceded = 0;
       let countStats = 0, countAdv = 0, debugSample = '';
 
       for (const m of matches) {
@@ -2167,8 +2174,10 @@
           if (cornerItem) {
             // Solo el valor del propio equipo según si jugó de local o visitante
             const side = stats?.home_team?.id === teamId ? 'home' : 'away';
+            const oppSide = side === 'home' ? 'away' : 'home';
             corners += Number(cornerItem[side]);
-            if (xgItem) xg += Number(xgItem[side]);
+            cornersConceded += Number(cornerItem[oppSide]);
+            if (xgItem) { xg += Number(xgItem[side]); xgConceded += Number(xgItem[oppSide]); }
             if (xgotItem) xgot += Number(xgotItem[side]);
             if (sotItem) shotsOnTarget += Number(sotItem[side]);
             countStats++;
@@ -2209,7 +2218,9 @@
       return {
         matches: matches.length,
         cornersAvg: countStats > 0 ? +(corners / countStats).toFixed(1) : null,
+        cornersConcededAvg: countStats > 0 ? +(cornersConceded / countStats).toFixed(1) : null,
         xgAvg: countStats > 0 ? +(xg / countStats).toFixed(2) : null,
+        xgConcededAvg: countStats > 0 ? +(xgConceded / countStats).toFixed(2) : null,
         xgotAvg: countStats > 0 ? +(xgot / countStats).toFixed(2) : null,
         shotsOnTargetAvg: countStats > 0 ? +(shotsOnTarget / countStats).toFixed(1) : null,
         fieldTiltAvg: countAdv > 0 ? +(fieldTilt / countAdv).toFixed(1) : null,
@@ -2254,34 +2265,51 @@
         return;
       }
 
-      const cornersProj = (homeAvg?.cornersAvg || 0) + (awayAvg?.cornersAvg || 0);
+      // Ataque vs defensa: lo que genera un equipo cruzado con lo que concede el rival
+      const cross = (att, conc) => (att != null && conc != null) ? (att + conc) / 2 : (att || conc || 0);
+      const cornersHome = cross(homeAvg?.cornersAvg, awayAvg?.cornersConcededAvg);
+      const cornersAway = cross(awayAvg?.cornersAvg, homeAvg?.cornersConcededAvg);
+      const cornersProj = cornersHome + cornersAway;
       const fieldTiltAvg = ((homeAvg?.fieldTiltAvg || 50) + (100 - (awayAvg?.fieldTiltAvg || 50))) / 2;
-      const xgProj = (homeAvg?.xgAvg || 0) + (awayAvg?.xgAvg || 0);
+      const xgHome = cross(homeAvg?.xgAvg, awayAvg?.xgConcededAvg);
+      const xgAway = cross(awayAvg?.xgAvg, homeAvg?.xgConcededAvg);
+      const xgProj = xgHome + xgAway;
       const xgotProj = (homeAvg?.xgotAvg || 0) + (awayAvg?.xgotAvg || 0);
+      const poissonOver = (lambda, line) => {
+        let cdf = 0, term = Math.exp(-lambda);
+        for (let k = 0; k <= Math.floor(line); k++) { if (k > 0) term *= lambda / k; cdf += term; }
+        return Math.max(0, Math.min(1, 1 - cdf));
+      };
 
       if (box) {
         box.innerHTML = `
           <div class="font-mono-num text-[11px] space-y-1">
             <div class="text-[#06B6D4] font-bold">PitchAPI · Proyección Histórica (últimos 8)</div>
-            <div class="text-[#FAFAFA]">${m.home}: ${homeAvg?.matches || 0} partidos · Córners avg <strong>${homeAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${homeAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${homeAvg?.fieldTiltAvg ?? '--'}%</strong></div>
-            <div class="text-[#FAFAFA]">${m.away}: ${awayAvg?.matches || 0} partidos · Córners avg <strong>${awayAvg?.cornersAvg ?? '--'}</strong> · xG avg <strong>${awayAvg?.xgAvg ?? '--'}</strong> · Field Tilt <strong>${awayAvg?.fieldTiltAvg ?? '--'}%</strong></div>
+            <div class="text-[#FAFAFA]">${m.home}: ${homeAvg?.matches || 0} partidos · Córners <strong>${homeAvg?.cornersAvg ?? '--'}</strong>/${homeAvg?.cornersConcededAvg ?? '--'} · xG <strong>${homeAvg?.xgAvg ?? '--'}</strong>/${homeAvg?.xgConcededAvg ?? '--'} · Field Tilt <strong>${homeAvg?.fieldTiltAvg ?? '--'}%</strong></div>
+            <div class="text-[#FAFAFA]">${m.away}: ${awayAvg?.matches || 0} partidos · Córners <strong>${awayAvg?.cornersAvg ?? '--'}</strong>/${awayAvg?.cornersConcededAvg ?? '--'} · xG <strong>${awayAvg?.xgAvg ?? '--'}</strong>/${awayAvg?.xgConcededAvg ?? '--'} · Field Tilt <strong>${awayAvg?.fieldTiltAvg ?? '--'}%</strong></div>
             <div class="text-[#10B981] mt-1">Proyección partido: Córners <strong>${cornersProj.toFixed(1)}</strong> · xG <strong>${xgProj.toFixed(2)}</strong> · xGOT <strong>${xgotProj.toFixed(2)}</strong> · Field Tilt <strong>${fieldTiltAvg.toFixed(1)}%</strong></div>
           </div>`;
       }
 
       if (cornersBox && cornersProj > 0) {
-        const pOver85 = Math.min(95, Math.max(5, 50 + (cornersProj - 8.5) * 12));
-        const pOver95 = Math.min(95, Math.max(5, 50 + (cornersProj - 9.5) * 12));
-        const pOver105 = Math.min(95, Math.max(5, 50 + (cornersProj - 10.5) * 12));
+        const pOver = line => poissonOver(cornersProj, line) * 100;
+        const pl = proplineCornersMap[matchId];
+        let evHtml = '';
+        if (pl && pl.line) {
+          const pO = poissonOver(cornersProj, pl.line), pU = 1 - pO;
+          const evO = pl.over ? (pO * pl.over - 1) * 100 : null;
+          const evU = pl.under ? (pU * pl.under - 1) * 100 : null;
+          const fmtEv = ev => ev === null ? '' : ` <span class="${ev >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}">EV ${ev >= 0 ? '+' : ''}${ev.toFixed(1)}%</span>`;
+          evHtml = `<div class="text-[#F59E0B]">Línea PropLine ${pl.line}: Over ${(pO * 100).toFixed(1)}%${fmtEv(evO)} · Under ${(pU * 100).toFixed(1)}%${fmtEv(evU)}</div>`;
+        } else {
+          evHtml = `<div class="text-[#A1A1AA]">Carga PropLine para ver el EV contra la línea real.</div>`;
+        }
         cornersBox.innerHTML = `
           <div class="font-mono-num text-[11px] space-y-1">
-            <div class="text-[#10B981] font-bold">PitchAPI · Córners Proyectados (histórico)</div>
-            <div class="text-[#FAFAFA]">Proyección: <strong>${cornersProj.toFixed(1)}</strong> córners</div>
-            <div class="text-[#A1A1AA]">Over 8.5: <strong>${pOver85.toFixed(1)}%</strong> · Over 9.5: <strong>${pOver95.toFixed(1)}%</strong> · Over 10.5: <strong>${pOver105.toFixed(1)}%</strong></div>
-            <div class="flex flex-wrap gap-2 mt-1">
-              <button type="button" onclick="addPitchCornerPick('${m.id}','Over 9.5 Córners',1.87)" class="odd-cell rounded-lg px-2 py-1 text-[11px]">+ Over 9.5 Córners <strong>1.87</strong></button>
-              <button type="button" onclick="addPitchCornerPick('${m.id}','Over 10.5 Córners',2.23)" class="odd-cell rounded-lg px-2 py-1 text-[11px]">+ Over 10.5 Córners <strong>2.23</strong></button>
-            </div>
+            <div class="text-[#10B981] font-bold">PitchAPI · Córners Proyectados (ataque vs defensa)</div>
+            <div class="text-[#FAFAFA]">Proyección: <strong>${cornersProj.toFixed(1)}</strong> córners (${cornersHome.toFixed(1)} - ${cornersAway.toFixed(1)})</div>
+            <div class="text-[#A1A1AA]">Over 8.5: <strong>${pOver(8.5).toFixed(1)}%</strong> · Over 9.5: <strong>${pOver(9.5).toFixed(1)}%</strong> · Over 10.5: <strong>${pOver(10.5).toFixed(1)}%</strong> <span class="text-[10px]">(Poisson)</span></div>
+            ${evHtml}
           </div>`;
       }
     }
