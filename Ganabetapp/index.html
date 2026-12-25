@@ -1460,12 +1460,16 @@
 
           for (let i = 0; i < sportsToFetch.length; i++) {
             const sKey = sportsToFetch[i];
-            const pages = sport === 'all' ? [0, 50, 100, 150] : [0, 50, 100, 150, 200, 250];
+            const pages = sport === 'all' ? [0, 50, 100, 150, 200, 250] : [0, 50, 100, 150, 200, 250, 300, 350, 400, 450];
             for (let p = 0; p < pages.length; p++) {
               if (i > 0 || p > 0) await new Promise(r => setTimeout(r, 1100));
               const offset = pages[p];
               const url = `/api/pinnfeed?sport=${encodeURIComponent(sKey)}&limit=50&offset=${offset}&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
-              const res = await fetch(url);
+              let res = await fetch(url);
+              if (!res.ok) {
+                await new Promise(r => setTimeout(r, 2200));
+                res = await fetch(url);
+              }
               if (!res.ok) { lastErr = `PinnFeed (${sKey}): HTTP ${res.status}`; break; }
               const data = await res.json();
               const events = Array.isArray(data.events) ? data.events : [];
