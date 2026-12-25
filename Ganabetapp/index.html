@@ -1099,6 +1099,7 @@
     let mcHtmlMap = {};
     let mcProbsMap = {}; // matchId -> probabilidades del modelo
     let verdictMap = {}; // matchId -> mejor opción del veredicto
+    let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
     let proplineCornersMap = {}; // matchId -> {line, over, under}
@@ -1697,6 +1698,8 @@
       const poisPmf = (lam, k) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-lam) * Math.pow(lam, k) / f; };
       const tau = (x, y) => x === 0 && y === 0 ? 1 - lamH * lamA * rho : x === 0 && y === 1 ? 1 + lamH * rho : x === 1 && y === 0 ? 1 + lamA * rho : x === 1 && y === 1 ? 1 - rho : 1;
       let ph = 0, pd = 0, pa = 0, o25p = 0, bttsp = 0, oTotP = 0;
+      const scoreMatrix = [];
+      const exactGoals = [0, 0, 0, 0, 0]; // 0,1,2,3,4+
       const totLineDC = Number(m.total?.line) || 2.5;
       for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
         const pr = poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
@@ -1704,10 +1707,16 @@
         if (x + y > 2.5) o25p += pr;
         if (x + y > totLineDC) oTotP += pr;
         if (x > 0 && y > 0) bttsp += pr;
+        if (x <= 4 && y <= 4) scoreMatrix.push({ score: `${x}-${y}`, prob: pr });
+        exactGoals[Math.min(4, x + y)] += pr;
       }
+      const topScores = scoreMatrix.sort((a, b) => b.prob - a.prob).slice(0, 5);
       const nvH = pH / sum, nvD = pD / sum, nvA = pA / sum;
-      // Mezcla modelo/mercado 50-50: evita EV fantasma cuando el modelo se desvía mucho
-      const bh = (ph + nvH) / 2, bd = (pd + nvD) / 2, ba = (pa + nvA) / 2;
+      // Mezcla: modelo 40% + mercado sin vig 40% + IA Bzzoiro 20% (si ya cargó); si no, 50/50
+      const bz = bzzoiroProbsMap[matchId];
+      const bh = bz ? ph * 0.4 + nvH * 0.4 + bz.home * 0.2 : (ph + nvH) / 2;
+      const bd = bz ? pd * 0.4 + nvD * 0.4 + bz.draw * 0.2 : (pd + nvD) / 2;
+      const ba = bz ? pa * 0.4 + nvA * 0.4 + bz.away * 0.2 : (pa + nvA) / 2;
       mcProbsMap[matchId] = { home: bh, draw: bd, away: ba, o25: o25p, btts: bttsp, lamH, lamA };
       const kellyStake = (prob, odd) => {
         if (!odd || odd <= 1) return 0;
@@ -1730,7 +1739,19 @@
       ].filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * c.odd - 1) * 100, kelly: kellyStake(c.prob, c.odd) }));
       const best = candidates.sort((a, b) => b.ev - a.ev)[0];
       if (best) verdictMap[matchId] = best;
-      const rating = !best ? null : best.ev >= 8 ? ['VALE LA PENA', '#10B981'] : best.ev >= 3 ? ['BUENO', '#84CC16'] : best.ev >= 0 ? ['REGULAR', '#F59E0B'] : ['MALO · NO APOSTAR', '#EF4444'];
+      // Filtro de valor mínimo según cuota: favoritos cortos exigen más EV
+      const minEv = !best ? 0 : best.odd < 1.50 ? 6 : best.odd < 1.80 ? 5 : 3;
+      const rating = !best ? null : best.ev >= Math.max(8, minEv + 3) ? ['VALE LA PENA', '#10B981'] : best.ev >= minEv ? ['BUENO', '#84CC16'] : best.ev >= 0 ? ['REGULAR', '#F59E0B'] : ['MALO · NO APOSTAR', '#EF4444'];
+      // Comparador de líneas de goles con los momios alternos que ya trae PinnFeed
+      const altLinesHtml = (Array.isArray(m.altTotals) && m.altTotals.length > 1) ? `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Líneas goles: ${m.altTotals.map(at => {
+        let pOverLine = 0;
+        for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) if (x + y > at.line) pOverLine += poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
+        const evO = at.overOdd ? (pOverLine * at.overOdd - 1) * 100 : null;
+        const evU = at.underOdd ? ((1 - pOverLine) * at.underOdd - 1) * 100 : null;
+        const fmt = ev => ev === null ? '--' : `${ev >= 0 ? '+' : ''}${ev.toFixed(0)}%`;
+        return `O${at.line} EV ${fmt(evO)} / U${at.line} EV ${fmt(evU)}`;
+      }).join(' · ')}</div>` : '';
+      const matrixHtml = `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Marcadores probables: ${topScores.map(t => `${t.score} ${(t.prob * 100).toFixed(1)}%`).join(' · ')}<br>Goles exactos: 0 ${(exactGoals[0] * 100).toFixed(0)}% · 1 ${(exactGoals[1] * 100).toFixed(0)}% · 2 ${(exactGoals[2] * 100).toFixed(0)}% · 3 ${(exactGoals[3] * 100).toFixed(0)}% · 4+ ${(exactGoals[4] * 100).toFixed(0)}%</div>`;
       const verdictHtml = best ? `<div class="flex flex-wrap items-center gap-2"><div class="text-[11px] font-mono-num font-bold" style="color:${rating[1]}">● ${rating[0]} [${best.market}] — ${best.label} @ ${best.odd.toFixed(2)} · Prob ${(best.prob * 100).toFixed(1)}% · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%</div>${best.ev >= 0 ? `<button type="button" onclick="addVerdictPick('${matchId}')" class="odd-cell rounded-lg px-2 py-1 text-[10px] font-bold text-[#10B981]">+ Añadir pick${best.kelly > 0 ? ` · Kelly ${formatMoney(best.kelly)}` : ''}</button>` : ''}</div><div class="text-[9px] font-mono-num text-[#C4C4CC]">Semáforo EV: ≥+8% vale la pena · +3 a +8% bueno · 0 a +3% regular · &lt;0% malo</div>` : '';
       mcHtmlMap[matchId] = `
         <div class="w-full space-y-2">
@@ -1739,12 +1760,14 @@
             <span><strong class="text-[#3B82F6]">O2.5: ${(o25p * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">BTTS: ${(bttsp * 100).toFixed(1)}%</strong></span>
           </div>
           <div class="grid grid-cols-3 gap-2 text-center font-mono-num">
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ph, m.ml?.homeOdd)}% EV</div></div>
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bh, m.ml?.homeOdd)}% EV · mezcla ${(bh * 100).toFixed(1)}%</div></div>
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bd, m.ml?.drawOdd)}% EV · mezcla ${(bd * 100).toFixed(1)}%</div></div>
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pa, m.ml?.awayOdd)}% EV</div></div>
+            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ba, m.ml?.awayOdd)}% EV · mezcla ${(ba * 100).toFixed(1)}%</div></div>
           </div>
           ${verdictHtml}
-          <div class="text-[10px] font-mono-num text-[#C4C4CC]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${bestKelly > 0 ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(bestKelly)}</span>` : ' · Kelly: sin apuesta'}</div>
+          ${matrixHtml}
+          ${altLinesHtml}
+          <div class="text-[10px] font-mono-num text-[#C4C4CC]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${(best && best.kelly > 0) ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(best.kelly)}</span>` : ' · Kelly: sin apuesta'}</div>
         </div>`;
       renderMatches();
     }
@@ -1803,6 +1826,11 @@
           const cH = hit.expected_corners_home ?? hit.corners?.home ?? mk.corners?.home ?? '--';
           const cA = hit.expected_corners_away ?? hit.corners?.away ?? mk.corners?.away ?? '--';
           const cT = hit.expected_corners_total ?? hit.corners?.total ?? mk.corners?.total ?? '--';
+          const bzH = toNumPct(pH), bzD = toNumPct(pD), bzA = toNumPct(pA);
+          if (bzH !== null && bzD !== null && bzA !== null && (bzH + bzD + bzA) > 0) {
+            const bzSum = bzH + bzD + bzA;
+            bzzoiroProbsMap[matchId] = { home: bzH / bzSum, draw: bzD / bzSum, away: bzA / bzSum };
+          }
           const recs = Array.isArray(hit.recommendations) ? hit.recommendations.slice(0, 3).map(r => (typeof r === 'string' ? r : (r.market || r.pick || r.label || JSON.stringify(r)))).join(' · ') : '';
           bzzoiroHtmlMap[matchId] = `
             <div class="space-y-1 font-mono-num text-[11px]">
