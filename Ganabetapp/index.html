@@ -2164,9 +2164,11 @@
           const xgItem = findItem(/expected.?goals|^xg$/i);
           const sotItem = findItem(/shots.?on.?target/i);
           if (cornerItem) {
-            corners += Number(cornerItem.home) + Number(cornerItem.away);
-            if (xgItem) xg += Number(xgItem.home) + Number(xgItem.away);
-            if (sotItem) shotsOnTarget += Number(sotItem.home) + Number(sotItem.away);
+            // Solo el valor del propio equipo según si jugó de local o visitante
+            const side = stats?.home_team?.id === teamId ? 'home' : 'away';
+            corners += Number(cornerItem[side]);
+            if (xgItem) xg += Number(xgItem[side]);
+            if (sotItem) shotsOnTarget += Number(sotItem[side]);
             countStats++;
           }
           const cHome = cornerItem ? undefined : (stats?.corners?.home ?? stats?.home?.corners);
@@ -2192,7 +2194,7 @@
           const rawAdv = await loadPitchApiAdvanced(m.id);
           const adv = rawAdv?.data || rawAdv;
           const teams = Array.isArray(adv) ? adv : (adv?.teams || []);
-          const teamAdv = teams.find(t => t.teamId === teamId || t.team_id === teamId || t.id === teamId);
+          const teamAdv = teams.find(t => t.teamId === teamId || t.team_id === teamId || t.id === teamId || t.team?.id === teamId);
           if (teamAdv) {
             fieldTilt += Number(teamAdv.territory?.field_tilt ?? teamAdv.fieldTilt ?? teamAdv.field_tilt ?? 0);
             boxEntries += Number(teamAdv.territory?.box_entries ?? teamAdv.boxEntries ?? teamAdv.box_entries ?? 0);
