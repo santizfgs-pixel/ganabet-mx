@@ -1097,6 +1097,7 @@
 
     let standingsHtmlMap = {};
     let mcHtmlMap = {};
+    let mcProbsMap = {}; // matchId -> probabilidades del modelo
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
     let proplineCornersMap = {}; // matchId -> {line, over, under}
@@ -1690,31 +1691,37 @@
       const shareH = pH / sum, shareA = pA / sum;
       const lamH = Math.max(0.25, tot * (shareH / Math.max(0.1, shareH + shareA)));
       const lamA = Math.max(0.25, tot - lamH);
-      const pois = (lam) => {
-        const L = Math.exp(-lam);
-        let k = 0, p = 1;
-        do { k++; p *= Math.random(); } while (p > L);
-        return k - 1;
-      };
-      let wH = 0, dR = 0, wA = 0, o25 = 0, btts = 0;
-      for (let i = 0; i < N; i++) {
-        const gh = pois(lamH), ga = pois(lamA);
-        if (gh > ga) wH++; else if (gh === ga) dR++; else wA++;
-        if (gh + ga > 2.5) o25++;
-        if (gh > 0 && ga > 0) btts++;
+      // Dixon-Coles analítico: Poisson con corrección de marcadores bajos
+      const rho = -0.13;
+      const poisPmf = (lam, k) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-lam) * Math.pow(lam, k) / f; };
+      const tau = (x, y) => x === 0 && y === 0 ? 1 - lamH * lamA * rho : x === 0 && y === 1 ? 1 + lamH * rho : x === 1 && y === 0 ? 1 + lamA * rho : x === 1 && y === 1 ? 1 - rho : 1;
+      let ph = 0, pd = 0, pa = 0, o25p = 0, bttsp = 0;
+      for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
+        const pr = poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
+        if (x > y) ph += pr; else if (x === y) pd += pr; else pa += pr;
+        if (x + y > 2.5) o25p += pr;
+        if (x > 0 && y > 0) bttsp += pr;
       }
-      const ph = wH / N, pd = dR / N, pa = wA / N;
+      mcProbsMap[matchId] = { home: ph, draw: pd, away: pa, o25: o25p, btts: bttsp, lamH, lamA };
+      const nvH = pH / sum, nvD = pD / sum, nvA = pA / sum;
+      const kellyStake = (prob, odd) => {
+        if (!odd || odd <= 1) return 0;
+        const k = (prob * odd - 1) / (odd - 1);
+        return k > 0 ? Math.min(appState.bankroll * 0.05, appState.bankroll * k * 0.25) : 0;
+      };
+      const bestKelly = Math.max(kellyStake(ph, m.ml?.homeOdd), kellyStake(pd, m.ml?.drawOdd), kellyStake(pa, m.ml?.awayOdd));
       mcHtmlMap[matchId] = `
         <div class="w-full space-y-2">
           <div class="flex flex-wrap items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
-            <span>MONTE CARLO (2,000 SIM · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)})</span>
-            <span><strong class="text-[#3B82F6]">O2.5: ${(o25 / N * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">BTTS: ${(btts / N * 100).toFixed(1)}%</strong></span>
+            <span>DIXON-COLES · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)}</span>
+            <span><strong class="text-[#3B82F6]">O2.5: ${(o25p * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">BTTS: ${(bttsp * 100).toFixed(1)}%</strong></span>
           </div>
           <div class="grid grid-cols-3 gap-2 text-center font-mono-num">
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ph, m.ml?.homeOdd)}% EV</div></div>
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pd, m.ml?.drawOdd)}% EV</div></div>
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(pa, m.ml?.awayOdd)}% EV</div></div>
           </div>
+          <div class="text-[10px] font-mono-num text-[#A1A1AA]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${bestKelly > 0 ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(bestKelly)}</span>` : ' · Kelly: sin apuesta'}</div>
         </div>`;
       renderMatches();
     }
@@ -2580,7 +2587,17 @@
         stake,
         combinedOdd: Number(combinedOdd.toFixed(2)),
         potentialReturn,
-        picks: betSlip.map(b => ({ ...b, pickStatus: 'pending' }))
+        picks: betSlip.map(b => {
+          const mp = mcProbsMap[b.matchId];
+          let modelProb = null;
+          if (mp && b.type === 'ml') {
+            if (/empate/i.test(b.selection)) modelProb = mp.draw;
+            else if (/1X/.test(b.selection)) modelProb = mp.home + mp.draw;
+            else if (/X2/.test(b.selection)) modelProb = mp.draw + mp.away;
+            else modelProb = b.selection.toLowerCase().includes(String(b.event).split(' vs ')[0].toLowerCase()) ? mp.home : mp.away;
+          }
+          return { ...b, pickStatus: 'pending', modelProb, closingOdd: null };
+        })
       };
 
       appState.tickets.unshift(newTicket);
