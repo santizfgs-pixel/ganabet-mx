@@ -1020,7 +1020,7 @@
     const CACHE_PREFIX = 'ganabet_cache_';
 
     let apiKeys = {
-      pinnfeed: 'ps_live_wMnBQtVg8o5xKkBS0aBXVuPpTyVcNFIS4Uggs7QxWnw',
+      pinnfeed: '',
       apisports: '',
       sportapi: '',
       footballcharts: 'fc_suFKnaKMzQTws9bPlJDT7pFldLJ6hbJz',
@@ -1456,7 +1456,7 @@
 
           for (let i = 0; i < sportsToFetch.length; i++) {
             const sKey = sportsToFetch[i];
-            const pages = sport === 'all' ? [0, 50] : [0, 50, 100];
+            const pages = sport === 'all' ? [0, 50, 100, 150] : [0, 50, 100, 150, 200, 250];
             for (let p = 0; p < pages.length; p++) {
               if (i > 0 || p > 0) await new Promise(r => setTimeout(r, 1100));
               const offset = pages[p];
