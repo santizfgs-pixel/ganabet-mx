@@ -2011,10 +2011,24 @@
     async function loadPitchApiTeamStats(pitchMatchId) {
       if (!pitchMatchId) return null;
       try {
-        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/team-stats`);
+        return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/stats`);
       } catch (e) {
-        return null;
+        try { return await pitchApiFetch(`matches/${encodeURIComponent(pitchMatchId)}/team-stats`); }
+        catch (e2) { return null; }
       }
+    }
+
+    // Busca valores numéricos por nombre de campo en cualquier nivel del JSON
+    function pitchFindNumbers(obj, keyPattern, out = []) {
+      if (!obj || typeof obj !== 'object') return out;
+      for (const [k, v] of Object.entries(obj)) {
+        if (keyPattern.test(k)) {
+          const n = typeof v === 'object' && v !== null ? Number(v.value ?? v.total ?? NaN) : Number(v);
+          if (!isNaN(n)) out.push(n);
+        }
+        if (v && typeof v === 'object') pitchFindNumbers(v, keyPattern, out);
+      }
+      return out;
     }
 
     async function renderPitchApiForMatch(matchId) {
@@ -2141,7 +2155,15 @@
           const stats = rawStats?.data || rawStats;
           const cHome = stats?.corners?.home ?? stats?.home?.corners ?? stats?.home_team?.corners;
           const cAway = stats?.corners?.away ?? stats?.away?.corners ?? stats?.away_team?.corners;
-          if (cHome !== undefined && cAway !== undefined) {
+          if (cHome === undefined || cAway === undefined) {
+            const found = pitchFindNumbers(stats, /corner/i);
+            if (found.length >= 2) {
+              corners += found[0] + found[1];
+              const xgs = pitchFindNumbers(stats, /expected_goals$|^xg$/i);
+              if (xgs.length >= 2) xg += xgs[0] + xgs[1];
+              countStats++;
+            }
+          } else if (cHome !== undefined && cAway !== undefined) {
             corners += Number(cHome) + Number(cAway);
             xg += Number(stats.expected_goals?.home ?? stats.home?.xg ?? stats.home?.expected_goals ?? 0) + Number(stats.expected_goals?.away ?? stats.away?.xg ?? stats.away?.expected_goals ?? 0);
             xgot += Number(stats.expected_goals_on_target?.home ?? stats.home?.xgot ?? 0) + Number(stats.expected_goals_on_target?.away ?? stats.away?.xgot ?? 0);
@@ -2153,11 +2175,12 @@
         try {
           const rawAdv = await loadPitchApiAdvanced(m.id);
           const adv = rawAdv?.data || rawAdv;
-          const teamAdv = Array.isArray(adv) ? adv.find(t => t.teamId === teamId || t.team_id === teamId) : null;
+          const teams = Array.isArray(adv) ? adv : (adv?.teams || []);
+          const teamAdv = teams.find(t => t.teamId === teamId || t.team_id === teamId || t.id === teamId);
           if (teamAdv) {
-            fieldTilt += teamAdv.fieldTilt || 0;
-            boxEntries += teamAdv.boxEntries || 0;
-            vaep += teamAdv.vaepTotal || 0;
+            fieldTilt += Number(teamAdv.territory?.field_tilt ?? teamAdv.fieldTilt ?? teamAdv.field_tilt ?? 0);
+            boxEntries += Number(teamAdv.territory?.box_entries ?? teamAdv.boxEntries ?? teamAdv.box_entries ?? 0);
+            vaep += Number(teamAdv.possession_value?.vaep_total ?? teamAdv.vaepTotal ?? teamAdv.vaep_total ?? 0);
             countAdv++;
           }
         } catch (e) {}
