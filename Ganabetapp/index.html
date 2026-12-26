@@ -1706,6 +1706,7 @@
       let ph = 0, pd = 0, pa = 0, o25p = 0, bttsp = 0, oTotP = 0;
       const scoreMatrix = [];
       const exactGoals = [0, 0, 0, 0, 0]; // 0,1,2,3,4+
+      const totDist = new Array(21).fill(0); // probabilidad de cada total de goles (para push en líneas enteras/cuartos)
       const totLineDC = Number(m.total?.line) || 2.5;
       for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
         const pr = poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
@@ -1715,6 +1716,7 @@
         if (x > 0 && y > 0) bttsp += pr;
         if (x <= 4 && y <= 4) scoreMatrix.push({ score: `${x}-${y}`, prob: pr });
         exactGoals[Math.min(4, x + y)] += pr;
+        totDist[x + y] += pr;
       }
       const topScores = scoreMatrix.sort((a, b) => b.prob - a.prob).slice(0, 5);
       const nvH = pH / sum, nvD = pD / sum, nvA = pA / sum;
@@ -1724,34 +1726,55 @@
       const bd = bz ? pd * 0.4 + nvD * 0.4 + bz.draw * 0.2 : (pd + nvD) / 2;
       const ba = bz ? pa * 0.4 + nvA * 0.4 + bz.away * 0.2 : (pa + nvA) / 2;
       mcProbsMap[matchId] = { home: bh, draw: bd, away: ba, o25: o25p, btts: bttsp, lamH, lamA };
-      const kellyStake = (prob, odd) => {
+      const kellyStake = (prob, odd, push = 0, lose = null) => {
         if (!odd || odd <= 1) return 0;
-        const k = (prob * odd - 1) / (odd - 1);
+        const q = lose === null ? Math.max(0, 1 - prob - push) : lose;
+        const evDec = prob * (odd - 1) - q; // el push devuelve el stake: ni gana ni pierde
+        const k = evDec / ((odd - 1) * Math.max(0.01, prob + q));
         return k > 0 ? Math.min(appState.bankroll * 0.05, appState.bankroll * k * 0.25) : 0;
+      };
+      // Distribución ganar/push/perder de una línea: entera = push si cae justo; cuarto (.25/.75) = mitad y mitad
+      const lineDist = (dist, line, isOver) => {
+        const parts = (Math.round(line * 4) % 2 === 1) ? [line - 0.25, line + 0.25] : [line];
+        let win = 0, push = 0, lose = 0;
+        parts.forEach(L => dist.forEach((pr, k) => {
+          if (k === L) push += pr / parts.length;
+          else if (isOver ? k > L : k < L) win += pr / parts.length;
+          else lose += pr / parts.length;
+        }));
+        return { win, push, lose };
       };
       const bestKelly = Math.max(kellyStake(bh, m.ml?.homeOdd), kellyStake(bd, m.ml?.drawOdd), kellyStake(ba, m.ml?.awayOdd));
       // Veredicto: mejor mercado del partido según EV con probabilidad mezclada
       const dcOdd = (o1, o2) => (o1 && o2) ? 1 / ((1 / o1) + (1 / o2)) : null;
       const nvOver = (m.total?.overOdd && m.total?.underOdd) ? (1 / m.total.overOdd) / ((1 / m.total.overOdd) + (1 / m.total.underOdd)) : null;
-      const bOver = nvOver !== null ? (oTotP + nvOver) / 2 : oTotP;
+      // Totales con push: se mezcla ganar/perder modelo+mercado y el push sale del modelo (el mercado no lo separa)
+      const mOverD = lineDist(totDist, totLineDC, true), mUnderD = lineDist(totDist, totLineDC, false);
+      const blendDist = (model, nvWin) => nvWin === null ? model : {
+        win: (model.win + (1 - model.push) * nvWin) / 2,
+        push: model.push,
+        lose: (model.lose + (1 - model.push) * (1 - nvWin)) / 2
+      };
+      const bOverD = blendDist(mOverD, nvOver);
+      const bUnderD = blendDist(mUnderD, nvOver === null ? null : 1 - nvOver);
       const candidates = [
         { label: `${m.home} ML`, market: '1X2', type: 'ml', selection: `${m.home} (ML)`, prob: bh, odd: m.ml?.homeOdd },
         { label: 'Empate', market: '1X2', type: 'ml', selection: 'Empate (X)', prob: bd, odd: m.ml?.drawOdd },
         { label: `${m.away} ML`, market: '1X2', type: 'ml', selection: `${m.away} (ML)`, prob: ba, odd: m.ml?.awayOdd },
         { label: 'Doble oportunidad 1X', market: 'Doble oportunidad', type: 'ml', selection: 'Doble Oport. 1X', prob: bh + bd, odd: dcOdd(m.ml?.homeOdd, m.ml?.drawOdd) },
         { label: 'Doble oportunidad X2', market: 'Doble oportunidad', type: 'ml', selection: 'Doble Oport. X2', prob: bd + ba, odd: dcOdd(m.ml?.awayOdd, m.ml?.drawOdd) },
-        { label: `Over ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Over ${totLineDC}`, prob: bOver, odd: m.total?.overOdd },
-        { label: `Under ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Under ${totLineDC}`, prob: 1 - bOver, odd: m.total?.underOdd }
+        { label: `Over ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Over ${totLineDC}`, prob: bOverD.win, push: bOverD.push, lose: bOverD.lose, odd: m.total?.overOdd },
+        { label: `Under ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Under ${totLineDC}`, prob: bUnderD.win, push: bUnderD.push, lose: bUnderD.lose, odd: m.total?.underOdd }
       ];
       const plC = proplineCornersMap[matchId], pjC = pitchCornersProjMap[matchId];
       if (plC && plC.line && pjC && pjC.proj > 0) {
-        let cdfC = 0, termC = Math.exp(-pjC.proj);
-        for (let k = 0; k <= Math.floor(plC.line); k++) { if (k > 0) termC *= pjC.proj / k; cdfC += termC; }
-        const pOverC = Math.max(0, Math.min(1, 1 - cdfC));
-        candidates.push({ label: `Over ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Córners`, prob: pOverC, odd: plC.over });
-        candidates.push({ label: `Under ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Córners`, prob: 1 - pOverC, odd: plC.under });
+        const cDist = []; let termC = Math.exp(-pjC.proj);
+        for (let k = 0; k <= 40; k++) { if (k > 0) termC *= pjC.proj / k; cDist.push(termC); }
+        const cOverD = lineDist(cDist, plC.line, true), cUnderD = lineDist(cDist, plC.line, false);
+        candidates.push({ label: `Over ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Córners`, prob: cOverD.win, push: cOverD.push, lose: cOverD.lose, odd: plC.over });
+        candidates.push({ label: `Under ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Córners`, prob: cUnderD.win, push: cUnderD.push, lose: cUnderD.lose, odd: plC.under });
       }
-      const ranked = candidates.filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * c.odd - 1) * 100, kelly: kellyStake(c.prob, c.odd) }));
+      const ranked = candidates.filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * (c.odd - 1) - (c.lose ?? (1 - c.prob - (c.push || 0)))) * 100, kelly: kellyStake(c.prob, c.odd, c.push || 0, c.lose ?? null) }));
       const best = ranked.sort((a, b) => b.ev - a.ev)[0];
       if (best) verdictMap[matchId] = best;
       // Filtro de valor mínimo según cuota: favoritos cortos exigen más EV
@@ -1759,20 +1782,20 @@
       const rating = !best ? null : best.ev >= Math.max(8, minEv + 3) ? ['VALE LA PENA', '#10B981'] : best.ev >= minEv ? ['BUENO', '#84CC16'] : best.ev >= 0 ? ['REGULAR', '#F59E0B'] : ['MALO · NO APOSTAR', '#EF4444'];
       // Comparador de líneas de goles con los momios alternos que ya trae PinnFeed
       const altLinesHtml = (Array.isArray(m.altTotals) && m.altTotals.length > 1) ? `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Líneas goles: ${m.altTotals.map(at => {
-        let pOverLine = 0;
-        for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) if (x + y > at.line) pOverLine += poisPmf(lamH, x) * poisPmf(lamA, y) * tau(x, y);
-        const evO = at.overOdd ? (pOverLine * at.overOdd - 1) * 100 : null;
-        const evU = at.underOdd ? ((1 - pOverLine) * at.underOdd - 1) * 100 : null;
+        const aOverD = lineDist(totDist, at.line, true), aUnderD = lineDist(totDist, at.line, false);
+        const evO = at.overOdd ? (aOverD.win * (at.overOdd - 1) - aOverD.lose) * 100 : null;
+        const evU = at.underOdd ? (aUnderD.win * (at.underOdd - 1) - aUnderD.lose) * 100 : null;
         const fmt = ev => ev === null ? '--' : `${ev >= 0 ? '+' : ''}${ev.toFixed(0)}%`;
         return `O${at.line} EV ${fmt(evO)} / U${at.line} EV ${fmt(evU)}`;
       }).join(' · ')}</div>` : '';
       const matrixHtml = `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Marcadores probables: ${topScores.map(t => `${t.score} ${(t.prob * 100).toFixed(1)}%`).join(' · ')}<br>Goles exactos: 0 ${(exactGoals[0] * 100).toFixed(0)}% · 1 ${(exactGoals[1] * 100).toFixed(0)}% · 2 ${(exactGoals[2] * 100).toFixed(0)}% · 3 ${(exactGoals[3] * 100).toFixed(0)}% · 4+ ${(exactGoals[4] * 100).toFixed(0)}%</div>`;
       const barRow = (name, h, d, a, op) => `<div><div class="flex justify-between text-[10px] font-mono-num"><span class="text-[#A1A1AA]">${name}</span><span class="text-[#A1A1AA]">${(h*100).toFixed(1)}% / ${(d*100).toFixed(1)}% / ${(a*100).toFixed(1)}%</span></div><div class="flex h-2 rounded-full overflow-hidden border border-[#26262A] mt-0.5" style="opacity:${op}"><div style="background:#EF4444;width:${(h*100).toFixed(1)}%"></div><div style="background:#F59E0B;width:${(d*100).toFixed(1)}%"></div><div style="background:#84CC16;width:${(a*100).toFixed(1)}%"></div></div></div>`;
-      const phrase = !best ? '' : best.ev < 0
+      const pushNote = (best && best.push > 0.005) ? ` Ojo: ${(best.push * 100).toFixed(1)}% es push — si cae justo en la línea te regresan el stake, no ganas; el EV ya lo descuenta.` : '';
+      const phrase = (!best ? '' : best.ev < 0
         ? 'Ningún mercado paga lo que debería en este partido según el modelo.'
         : best.market === 'Córners'
           ? `La proyección de córners (${pjC.proj.toFixed(1)}) ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado.`
-          : `El modelo ve más valor en ${best.label} de lo que paga la casa: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`;
+          : `El modelo ve más valor en ${best.label} de lo que paga la casa: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`) + pushNote;
       const cornersBlock = (plC && plC.line && pjC) ? (() => {
         const cOver = ranked.find(c => c.market === 'Córners' && c.label.startsWith('Over'));
         const trap = cOver && cOver.ev <= -15 ? `<div class="bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-lg px-2.5 py-1.5 text-[11px]"><strong class="text-[#EF4444]">${cOver.label}: evitar</strong>, ventaja estimada <span class="font-mono-num font-bold text-[#EF4444]">${cOver.ev.toFixed(1)}%</span>.</div>` : '';
@@ -2412,11 +2435,16 @@
         const pl = proplineCornersMap[matchId];
         let evHtml = '';
         if (pl && pl.line) {
-          const pO = poissonOver(cornersProj, pl.line), pU = 1 - pO;
-          const evO = pl.over ? (pO * pl.over - 1) * 100 : null;
-          const evU = pl.under ? (pU * pl.under - 1) * 100 : null;
+          const cDist2 = []; let term2 = Math.exp(-cornersProj);
+          for (let k = 0; k <= 40; k++) { if (k > 0) term2 *= cornersProj / k; cDist2.push(term2); }
+          const parts2 = (Math.round(pl.line * 4) % 2 === 1) ? [pl.line - 0.25, pl.line + 0.25] : [pl.line];
+          const distFor = isOver => { let win = 0, push = 0, lose = 0; parts2.forEach(L => cDist2.forEach((pr, k) => { if (k === L) push += pr / parts2.length; else if (isOver ? k > L : k < L) win += pr / parts2.length; else lose += pr / parts2.length; })); return { win, push, lose }; };
+          const oD = distFor(true), uD = distFor(false);
+          const pO = oD.win, pU = uD.win;
+          const evO = pl.over ? (oD.win * (pl.over - 1) - oD.lose) * 100 : null;
+          const evU = pl.under ? (uD.win * (pl.under - 1) - uD.lose) * 100 : null;
           const fmtEv = ev => ev === null ? '' : ` <span class="${ev >= 0 ? 'text-[#10B981]' : 'text-[#EF4444]'}">EV ${ev >= 0 ? '+' : ''}${ev.toFixed(1)}%</span>`;
-          evHtml = `<div class="text-[#F59E0B]">Línea PropLine ${pl.line}: Over ${(pO * 100).toFixed(1)}%${fmtEv(evO)} · Under ${(pU * 100).toFixed(1)}%${fmtEv(evU)}</div>`;
+          evHtml = `<div class="text-[#F59E0B]">Línea PropLine ${pl.line}: Over ${(pO * 100).toFixed(1)}%${fmtEv(evO)} · Under ${(pU * 100).toFixed(1)}%${fmtEv(evU)}${oD.push > 0.005 ? ` · Push ${(oD.push * 100).toFixed(1)}%` : ''}</div>`;
         } else {
           evHtml = `<div class="text-[#A1A1AA]">Carga PropLine para ver el EV contra la línea real.</div>`;
         }
