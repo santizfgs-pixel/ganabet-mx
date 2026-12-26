@@ -1101,6 +1101,7 @@
     let verdictMap = {}; // matchId -> mejor opción del veredicto
     let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
     let pitchProjectedMap = {}; // matchId -> true si ya se proyectó PitchAPI
+    let pitchCornersProjMap = {}; // matchId -> {proj, home, away} proyección córners PitchAPI
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
     let proplineCornersMap = {}; // matchId -> {line, over, under}
@@ -1741,8 +1742,17 @@
         { label: 'Doble oportunidad X2', market: 'Doble oportunidad', type: 'ml', selection: 'Doble Oport. X2', prob: bd + ba, odd: dcOdd(m.ml?.awayOdd, m.ml?.drawOdd) },
         { label: `Over ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Over ${totLineDC}`, prob: bOver, odd: m.total?.overOdd },
         { label: `Under ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Under ${totLineDC}`, prob: 1 - bOver, odd: m.total?.underOdd }
-      ].filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * c.odd - 1) * 100, kelly: kellyStake(c.prob, c.odd) }));
-      const best = candidates.sort((a, b) => b.ev - a.ev)[0];
+      ];
+      const plC = proplineCornersMap[matchId], pjC = pitchCornersProjMap[matchId];
+      if (plC && plC.line && pjC && pjC.proj > 0) {
+        let cdfC = 0, termC = Math.exp(-pjC.proj);
+        for (let k = 0; k <= Math.floor(plC.line); k++) { if (k > 0) termC *= pjC.proj / k; cdfC += termC; }
+        const pOverC = Math.max(0, Math.min(1, 1 - cdfC));
+        candidates.push({ label: `Over ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Córners`, prob: pOverC, odd: plC.over });
+        candidates.push({ label: `Under ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Córners`, prob: 1 - pOverC, odd: plC.under });
+      }
+      const ranked = candidates.filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * c.odd - 1) * 100, kelly: kellyStake(c.prob, c.odd) }));
+      const best = ranked.sort((a, b) => b.ev - a.ev)[0];
       if (best) verdictMap[matchId] = best;
       // Filtro de valor mínimo según cuota: favoritos cortos exigen más EV
       const minEv = !best ? 0 : best.odd < 1.50 ? 6 : best.odd < 1.80 ? 5 : 3;
@@ -1757,22 +1767,61 @@
         return `O${at.line} EV ${fmt(evO)} / U${at.line} EV ${fmt(evU)}`;
       }).join(' · ')}</div>` : '';
       const matrixHtml = `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Marcadores probables: ${topScores.map(t => `${t.score} ${(t.prob * 100).toFixed(1)}%`).join(' · ')}<br>Goles exactos: 0 ${(exactGoals[0] * 100).toFixed(0)}% · 1 ${(exactGoals[1] * 100).toFixed(0)}% · 2 ${(exactGoals[2] * 100).toFixed(0)}% · 3 ${(exactGoals[3] * 100).toFixed(0)}% · 4+ ${(exactGoals[4] * 100).toFixed(0)}%</div>`;
-      const verdictHtml = best ? `<div class="flex flex-wrap items-center gap-2"><div class="text-[11px] font-mono-num font-bold" style="color:${rating[1]}">● ${rating[0]} [${best.market}] — ${best.label} @ ${best.odd.toFixed(2)} · Prob ${(best.prob * 100).toFixed(1)}% · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%</div>${best.ev >= 0 ? `<button type="button" onclick="addVerdictPick('${matchId}')" class="odd-cell rounded-lg px-2 py-1 text-[10px] font-bold text-[#10B981]">+ Añadir pick${best.kelly > 0 ? ` · Kelly ${formatMoney(best.kelly)}` : ''}</button>` : ''}</div><div class="text-[9px] font-mono-num text-[#C4C4CC]">Semáforo EV: ≥+8% vale la pena · +3 a +8% bueno · 0 a +3% regular · &lt;0% malo</div>` : '';
-      mcHtmlMap[matchId] = `
-        <div class="w-full space-y-2">
-          <div class="flex flex-wrap items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
-            <span>DIXON-COLES · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)}</span>
-            <span><strong class="text-[#3B82F6]">O2.5: ${(o25p * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">BTTS: ${(bttsp * 100).toFixed(1)}%</strong></span>
-          </div>
+      const barRow = (name, h, d, a, op) => `<div><div class="flex justify-between text-[10px] font-mono-num"><span class="text-[#A1A1AA]">${name}</span><span class="text-[#A1A1AA]">${(h*100).toFixed(1)}% / ${(d*100).toFixed(1)}% / ${(a*100).toFixed(1)}%</span></div><div class="flex h-2 rounded-full overflow-hidden border border-[#26262A] mt-0.5" style="opacity:${op}"><div style="background:#EF4444;width:${(h*100).toFixed(1)}%"></div><div style="background:#F59E0B;width:${(d*100).toFixed(1)}%"></div><div style="background:#84CC16;width:${(a*100).toFixed(1)}%"></div></div></div>`;
+      const phrase = !best ? '' : best.ev < 0
+        ? 'Ningún mercado paga lo que debería en este partido según el modelo.'
+        : best.market === 'Córners'
+          ? `La proyección de córners (${pjC.proj.toFixed(1)}) ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado.`
+          : `El modelo ve más valor en ${best.label} de lo que paga la casa: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`;
+      const cornersBlock = (plC && plC.line && pjC) ? (() => {
+        const cOver = ranked.find(c => c.market === 'Córners' && c.label.startsWith('Over'));
+        const trap = cOver && cOver.ev <= -15 ? `<div class="bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-lg px-2.5 py-1.5 text-[11px]"><strong class="text-[#EF4444]">${cOver.label}: evitar</strong>, ventaja estimada <span class="font-mono-num font-bold text-[#EF4444]">${cOver.ev.toFixed(1)}%</span>.</div>` : '';
+        return `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Córners proyectados</span><span class="font-mono-num text-sm font-bold">${pjC.proj.toFixed(1)} <span class="text-[10px] text-[#A1A1AA]">(${pjC.home.toFixed(1)} – ${pjC.away.toFixed(1)})</span></span></div>${trap}</div>`;
+      })() : '';
+      const verdictHtml = best ? `
+        <div class="border-b border-[#26262A] pb-3 space-y-2">
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:${rating[1]}"></span><span class="text-xl font-extrabold uppercase" style="color:${rating[1]}">${rating[0]}</span><span class="ml-auto text-[10px] font-mono-num text-[#A1A1AA] border border-[#26262A] px-2 py-0.5 rounded">${m.home} vs ${m.away}</span></div>
+          <div><div class="text-[10px] uppercase text-[#A1A1AA]">Mercado recomendado [${best.market}]</div>
+          <div class="text-2xl font-extrabold uppercase leading-tight">${best.label} <span class="font-mono-num text-lg" style="color:${rating[1]}">@ ${best.odd.toFixed(2)}</span></div></div>
+          ${best.ev >= 0 ? `<button type="button" onclick="addVerdictPick('${matchId}')" class="w-full bg-[#10B981] text-[#0A0A0A] font-bold py-2.5 rounded-xl text-sm">+ Añadir pick${best.kelly > 0 ? ` · Stake sugerido ${formatMoney(best.kelly)}` : ''}</button>` : ''}
+          <p class="text-xs bg-[#0A0A0A] border border-[#26262A] rounded-lg p-2.5 leading-relaxed">${phrase}</p>
+        </div>
+        <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2">
+          <div class="text-[11px] uppercase font-bold text-[#A1A1AA]">Probabilidades (Local · Empate · Visita)</div>
+          ${barRow('Modelo (final)', bh, bd, ba, 1)}
+          ${barRow('Casa (real)', nvH, nvD, nvA, 0.85)}
+          ${bz ? barRow('IA Bzzoiro', bz.home, bz.draw, bz.away, 0.85) : ''}
+        </div>
+        <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2">
+          <div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Goles esperados</span><span class="font-mono-num text-sm font-bold">${lamH.toFixed(2)} – ${lamA.toFixed(2)}</span></div>
           <div class="grid grid-cols-3 gap-2 text-center font-mono-num">
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bh, m.ml?.homeOdd)}% EV · mezcla ${(bh * 100).toFixed(1)}%</div></div>
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bd, m.ml?.drawOdd)}% EV · mezcla ${(bd * 100).toFixed(1)}%</div></div>
-            <div class="bg-[#0A0A0A] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ba, m.ml?.awayOdd)}% EV · mezcla ${(ba * 100).toFixed(1)}%</div></div>
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg p-2"><div class="text-[9px] text-[#A1A1AA] uppercase">Más probable</div><div class="text-sm font-bold">${topScores[0]?.score || '--'}</div></div>
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg p-2"><div class="text-[9px] text-[#A1A1AA] uppercase">Más de 2.5 goles</div><div class="text-sm font-bold text-[#3B82F6]">${(o25p*100).toFixed(1)}%</div></div>
+            <div class="bg-[#141416] border border-[#26262A] rounded-lg p-2"><div class="text-[9px] text-[#A1A1AA] uppercase">Ambos anotan</div><div class="text-sm font-bold text-[#06B6D4]">${(bttsp*100).toFixed(1)}%</div></div>
           </div>
+        </div>
+        ${cornersBlock}` : '';
+      mcHtmlMap[matchId] = `
+        <div class="w-full space-y-3">
           ${verdictHtml}
-          ${matrixHtml}
-          ${altLinesHtml}
-          <div class="text-[10px] font-mono-num text-[#C4C4CC]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${(best && best.kelly > 0) ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(best.kelly)}</span>` : ' · Kelly: sin apuesta'}</div>
+          <details class="bg-[#0A0A0A] border border-[#26262A] rounded-xl overflow-hidden">
+            <summary class="cursor-pointer px-3 py-2.5 flex justify-between items-center" style="list-style:none"><span class="uppercase text-[11px] font-bold text-[#3B82F6]">Ver análisis completo</span><span class="text-[#3B82F6]">▸</span></summary>
+            <div class="px-3 pb-3 pt-2 border-t border-[#26262A] space-y-2">
+              <div class="flex flex-wrap items-center justify-between text-[10px] font-mono-num text-[#A1A1AA]">
+                <span>DIXON-COLES · λ ${lamH.toFixed(2)} - ${lamA.toFixed(2)}</span>
+                <span><strong class="text-[#3B82F6]">O2.5: ${(o25p * 100).toFixed(1)}%</strong> · <strong class="text-[#F59E0B]">BTTS: ${(bttsp * 100).toFixed(1)}%</strong></span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-center font-mono-num">
+                <div class="bg-[#141416] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.home}</div><div class="text-xs font-bold text-[#10B981]">${(ph * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bh, m.ml?.homeOdd)}% EV · mezcla ${(bh * 100).toFixed(1)}%</div></div>
+                <div class="bg-[#141416] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA]">Empate</div><div class="text-xs font-bold text-[#F59E0B]">${(pd * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(bd, m.ml?.drawOdd)}% EV · mezcla ${(bd * 100).toFixed(1)}%</div></div>
+                <div class="bg-[#141416] border border-[#26262A] rounded-lg p-1.5"><div class="text-[10px] text-[#A1A1AA] truncate">${m.away}</div><div class="text-xs font-bold text-[#EF4444]">${(pa * 100).toFixed(1)}%</div><div class="text-[10px] text-[#A1A1AA]">${ev(ba, m.ml?.awayOdd)}% EV · mezcla ${(ba * 100).toFixed(1)}%</div></div>
+              </div>
+              <div class="text-[9px] font-mono-num text-[#C4C4CC]">Semáforo EV: ≥+8% vale la pena · +3 a +8% bueno · 0 a +3% regular · &lt;0% malo</div>
+              ${matrixHtml}
+              ${altLinesHtml}
+              <div class="text-[10px] font-mono-num text-[#C4C4CC]">Mercado sin vig: ${(nvH * 100).toFixed(1)}% / ${(nvD * 100).toFixed(1)}% / ${(nvA * 100).toFixed(1)}%${(best && best.kelly > 0) ? ` · <span class="text-[#10B981]">Kelly ¼ sugiere stake ${formatMoney(best.kelly)}</span>` : ' · Kelly: sin apuesta'}</div>
+            </div>
+          </details>
         </div>`;
       renderMatches();
     }
@@ -2347,6 +2396,7 @@
       };
 
       pitchProjectedMap[matchId] = true;
+      if (cornersProj > 0) pitchCornersProjMap[matchId] = { proj: cornersProj, home: cornersHome, away: cornersAway };
       if (box) {
         pitchApiHtmlMap[matchId] = `
           <div class="font-mono-num text-[11px] space-y-1">
@@ -2379,6 +2429,7 @@
           </div>`;
       }
       renderMatches();
+      if (mcHtmlMap[matchId]) runMonteCarloForMatch(matchId);
     }
 
     function toggleManualPickBox() {
