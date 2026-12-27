@@ -737,6 +737,7 @@
           <p class="text-[11px] text-[#A1A1AA]">Vista limpia tipo recibo o modo edición de marcadores. Comparte o imprime cada ticket.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button id="captureClvBtn" onclick="captureClosingClv()" class="px-3 py-1.5 rounded-xl bg-[#06B6D4]/15 border border-[#06B6D4]/40 hover:bg-[#06B6D4]/25 text-xs font-display uppercase font-bold tracking-wider text-[#22D3EE] transition">Capturar cierre CLV</button>
           <button id="autoSettleSoccerBtn" onclick="autoSettleSoccerTickets()" class="px-3 py-1.5 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-xs font-display uppercase font-bold tracking-wider text-[#10B981] transition">Auto-liquidar / Actualizar en vivo</button>
           <button id="autoSettleApiSportsBtn" onclick="autoSettleWithApiSports()" class="px-3 py-1.5 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-xs font-display uppercase font-bold tracking-wider text-[#3B82F6] transition">API-SPORTS (En vivo / FT)</button>
           <button id="autoSettleSportApiBtn" onclick="autoSettleWithSportApi()" class="px-3 py-1.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-xs font-display uppercase font-bold tracking-wider text-[#F59E0B] transition">SportAPI (147 ligas)</button>
@@ -762,7 +763,7 @@
 
     <!-- ########## VIEW 3: STATS / ROI ########## -->
     <section id="view-stats" class="hidden space-y-4">
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
           <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Total Apostado</div>
           <div id="kpiStaked" class="font-mono-num text-xl font-bold text-[#FAFAFA] mt-1">$0.00</div>
@@ -778,6 +779,11 @@
         <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
           <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">Win Rate %</div>
           <div id="kpiWinRate" class="font-mono-num text-xl font-bold text-[#F59E0B] mt-1">0.00%</div>
+        </div>
+        <div class="bg-[#141416] border border-[#26262A] rounded-2xl p-4">
+          <div class="font-display uppercase text-xs font-bold text-[#A1A1AA]">CLV Promedio</div>
+          <div id="kpiClv" class="font-mono-num text-xl font-bold text-[#22D3EE] mt-1">--</div>
+          <div id="kpiClvCount" class="text-[10px] text-[#A1A1AA] mt-0.5">Sin capturas</div>
         </div>
       </div>
 
@@ -1099,6 +1105,7 @@
     let mcHtmlMap = {};
     let mcProbsMap = {}; // matchId -> probabilidades del modelo
     let verdictMap = {}; // matchId -> mejor opción del veredicto
+    let radarEvMap = {}; // matchId -> snapshot real para tarjeta RADAR EV
     let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
     let pitchProjectedMap = {}; // matchId -> true si ya se proyectó PitchAPI
     let pitchCornersProjMap = {}; // matchId -> {proj, home, away} proyección córners PitchAPI
@@ -1780,6 +1787,63 @@
       // Filtro de valor mínimo según cuota: favoritos cortos exigen más EV
       const minEv = !best ? 0 : best.odd < 1.50 ? 6 : best.odd < 1.80 ? 5 : 3;
       const rating = !best ? null : best.ev >= Math.max(8, minEv + 3) ? ['VALE LA PENA', '#10B981'] : best.ev >= minEv ? ['BUENO', '#84CC16'] : best.ev >= 0 ? ['REGULAR', '#F59E0B'] : ['MALO · NO APOSTAR', '#EF4444'];
+      if (best && rating) {
+        best.rating = rating[0];
+        const houseProbFor = (c) => {
+          if (!c) return null;
+          if (c.selection === `${m.home} (ML)`) return nvH;
+          if (c.selection === 'Empate (X)') return nvD;
+          if (c.selection === `${m.away} (ML)`) return nvA;
+          if (c.selection === 'Doble Oport. 1X') return nvH + nvD;
+          if (c.selection === 'Doble Oport. X2') return nvD + nvA;
+          if (c.market === 'Goles' && nvOver !== null) return (1 - (c.push || 0)) * (c.label.startsWith('Over') ? nvOver : 1 - nvOver);
+          if (c.market === 'Córners' && plC && plC.over && plC.under) {
+            const nvC = (1 / plC.over) / ((1 / plC.over) + (1 / plC.under));
+            return (1 - (c.push || 0)) * (c.label.startsWith('Over') ? nvC : 1 - nvC);
+          }
+          return null;
+        };
+        const iaProbFor = (c) => {
+          if (!bz || !c) return null;
+          if (c.selection === `${m.home} (ML)`) return bz.home;
+          if (c.selection === 'Empate (X)') return bz.draw;
+          if (c.selection === `${m.away} (ML)`) return bz.away;
+          if (c.selection === 'Doble Oport. 1X') return bz.home + bz.draw;
+          if (c.selection === 'Doble Oport. X2') return bz.draw + bz.away;
+          return null;
+        };
+        const modelSourceFor = (c) => {
+          if (!c) return null;
+          if (c.selection === `${m.home} (ML)`) return { name: 'Dixon-Coles', prob: ph, lose: 1 - ph };
+          if (c.selection === 'Empate (X)') return { name: 'Dixon-Coles', prob: pd, lose: 1 - pd };
+          if (c.selection === `${m.away} (ML)`) return { name: 'Dixon-Coles', prob: pa, lose: 1 - pa };
+          if (c.selection === 'Doble Oport. 1X') return { name: 'Dixon-Coles', prob: ph + pd, lose: pa };
+          if (c.selection === 'Doble Oport. X2') return { name: 'Dixon-Coles', prob: pd + pa, lose: ph };
+          if (c.market === 'Goles') { const d = c.label.startsWith('Over') ? mOverD : mUnderD; return { name: 'Dixon-Coles', prob: d.win, lose: d.lose }; }
+          if (c.market === 'Córners') return { name: 'Modelo córners', prob: c.prob, lose: c.lose ?? (1 - c.prob - (c.push || 0)) };
+          return null;
+        };
+        const consensusSources = [];
+        const modelSrc = modelSourceFor(best);
+        if (modelSrc) consensusSources.push(modelSrc);
+        const houseProbBest = houseProbFor(best);
+        if (houseProbBest !== null && houseProbBest !== undefined) consensusSources.push({ name: 'Casa', prob: houseProbBest, lose: Math.max(0, (1 - (best.push || 0)) - houseProbBest) });
+        const iaProbBest = iaProbFor(best);
+        if (iaProbBest !== null && iaProbBest !== undefined) consensusSources.push({ name: 'IA', prob: iaProbBest, lose: 1 - iaProbBest });
+        const consensus = computeSourceConsensus(consensusSources, best.odd);
+        consensus.label = `Consenso ${consensus.positive}/${consensus.total}` + (iaProbBest === null || iaProbBest === undefined ? (bz ? ' · sin IA aplicable' : ' · sin IA') : '');
+        consensus.detail = consensus.sources.map(x => `${x.name} ${x.positive ? '✓' : '✗'}`).join(' · ');
+        best.consensus = consensus;
+        const worst = ranked.length ? ranked[ranked.length - 1] : null;
+        radarEvMap[matchId] = {
+          home: m.home, away: m.away, league: m.league || '', rating: rating[0], ratingColor: rating[1],
+          best: { ...best }, houseProb: houseProbBest, iaProb: iaProbBest, consensus,
+          drawProb: bd, topScore: topScores[0]?.score || null,
+          o25: o25p, btts: bttsp,
+          cornersProj: (pjC && pjC.proj > 0) ? pjC.proj : null,
+          noBet: (worst && worst.selection !== best.selection && worst.ev <= -15) ? { label: worst.label, odd: worst.odd, ev: worst.ev } : null
+        };
+      }
       // Comparador de líneas de goles con los momios alternos que ya trae PinnFeed
       const altLinesHtml = (Array.isArray(m.altTotals) && m.altTotals.length > 1) ? `<div class="text-[10px] font-mono-num text-[#C4C4CC]">Líneas goles: ${m.altTotals.map(at => {
         const aOverD = lineDist(totDist, at.line, true), aUnderD = lineDist(totDist, at.line, false);
@@ -1805,8 +1869,10 @@
         <div class="border-b border-[#26262A] pb-3 space-y-2">
           <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:${rating[1]}"></span><span class="text-xl font-extrabold uppercase" style="color:${rating[1]}">${rating[0]}</span><span class="ml-auto text-[10px] font-mono-num text-[#A1A1AA] border border-[#26262A] px-2 py-0.5 rounded">${m.home} vs ${m.away}</span></div>
           <div><div class="text-[10px] uppercase text-[#A1A1AA]">Mercado recomendado [${best.market}]</div>
-          <div class="text-2xl font-extrabold uppercase leading-tight">${best.label} <span class="font-mono-num text-lg" style="color:${rating[1]}">@ ${best.odd.toFixed(2)}</span></div></div>
+          <div class="text-2xl font-extrabold uppercase leading-tight">${best.label} <span class="font-mono-num text-lg" style="color:${rating[1]}">@ ${best.odd.toFixed(2)}</span></div>
+          ${best.consensus ? `<div class="mt-1.5"><span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full border" style="color:${best.consensus.positive >= 2 ? '#10B981' : best.consensus.positive === 1 ? '#F59E0B' : '#EF4444'};border-color:${best.consensus.positive >= 2 ? '#10B981' : best.consensus.positive === 1 ? '#F59E0B' : '#EF4444'}">${best.consensus.label}</span> <span class="text-[10px] font-mono-num text-[#A1A1AA]">${best.consensus.detail}</span></div>` : ''}</div>
           ${best.ev >= 0 ? `<button type="button" onclick="addVerdictPick('${matchId}')" class="w-full bg-[#10B981] text-[#0A0A0A] font-bold py-2.5 rounded-xl text-sm">+ Añadir pick${best.kelly > 0 ? ` · Stake sugerido ${formatMoney(best.kelly)}` : ''}</button>` : ''}
+          <button type="button" onclick="downloadRadarEvCard('${matchId}')" class="w-full bg-[#0B2233] border border-[#164E63] hover:border-[#22D3EE] text-[#7DD3FC] font-bold py-2 rounded-xl text-xs uppercase tracking-wider">Descargar tarjeta RADAR EV</button>
           <p class="text-xs bg-[#0A0A0A] border border-[#26262A] rounded-lg p-2.5 leading-relaxed">${phrase}</p>
         </div>
         <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2">
@@ -2639,7 +2705,9 @@
       if (idx >= 0) betSlip.splice(idx, 1);
       else {
         betSlip = betSlip.filter(b => b.matchId !== matchId);
-        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, odd: Number(odd) || 1.90 });
+        const vMeta = verdictMap[matchId];
+        const isVerdictPick = vMeta && vMeta.type === type && vMeta.selection === selection;
+        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, odd: Number(odd) || 1.90, commenceTime: m.commenceTime || null, verdictRating: isVerdictPick ? (vMeta.rating || null) : null, verdictEv: isVerdictPick ? vMeta.ev : null, consensus: isVerdictPick ? (vMeta.consensus || null) : null });
       }
       renderMatches();
       updateBetSlipUI();
@@ -3294,7 +3362,9 @@
                 const ps = p.pickStatus || 'pending';
                 const pLbl = ps === 'won' ? 'WON' : ps === 'lost' ? 'LOST' : ps === 'push' ? 'PUSH' : 'PEND.';
                 const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
-                return `<div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0"><div class="min-w-0"><div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div><div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div></div><div class="text-right shrink-0"><div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div><div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div></div></div>`;
+                const clv = pickClv(p);
+                const clvHtml = clv === null ? '' : `<div class="text-[10px] font-mono-num ${clv >= 0 ? 'text-[#22D3EE]' : 'text-[#EF4444]'}">Cierre ${formatOdd(p.closingOdd)} · CLV ${clv >= 0 ? '+' : ''}${clv.toFixed(1)}%</div>`;
+                return `<div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0"><div class="min-w-0"><div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div><div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div>${clvHtml}</div><div class="text-right shrink-0"><div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div><div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div></div></div>`;
               }).join('')}</div>
               ${ticketEditMode ? `
                 <div class="tme-panel">
@@ -3375,6 +3445,7 @@
                 <div class="flex justify-between"><span class="text-[#A1A1AA]">To Win:</span><strong class="text-[#FAFAFA]">${formatMoney(toWin)}</strong></div>
                 <div class="flex justify-between"><span class="text-[#10B981]">Potential Payout:</span><strong class="text-[#10B981]">${formatMoney(t.potentialReturn)}</strong></div>
                 <div class="flex justify-between"><span class="text-[#A1A1AA]">Total Odds:</span><strong class="text-[#FAFAFA]">${formatOdd(t.combinedOdd)}</strong></div>
+                ${(() => { const cs = picks.map(pickClv).filter(v => v !== null); if (!cs.length) return ''; const avg = cs.reduce((a, b) => a + b, 0) / cs.length; return `<div class="flex justify-between"><span class="text-[#A1A1AA]">CLV promedio (${cs.length}):</span><strong class="${avg >= 0 ? 'text-[#22D3EE]' : 'text-[#EF4444]'}">${avg >= 0 ? '+' : ''}${avg.toFixed(1)}%</strong></div>`; })()}
                 <div class="pt-1.5 text-[10px] text-[#A1A1AA]">Placed: ${t.date || ''}</div>
               </div>
               <div class="pt-2 border-t border-[#26262A] grid grid-cols-5 gap-1">
@@ -3433,6 +3504,17 @@
       document.getElementById('kpiProfit').textContent = (profit >= 0 ? '' : '-') + formatMoney(Math.abs(profit));
       document.getElementById('kpiYield').textContent = `${yld.toFixed(2)}%`;
       document.getElementById('kpiWinRate').textContent = `${wr.toFixed(2)}%`;
+      const clvValues = appState.tickets.flatMap(t => (t.picks || []).map(pickClv)).filter(v => v !== null);
+      const kpiClv = document.getElementById('kpiClv');
+      const kpiClvCount = document.getElementById('kpiClvCount');
+      if (kpiClv && kpiClvCount) {
+        if (clvValues.length) {
+          const avgClv = clvValues.reduce((a, b) => a + b, 0) / clvValues.length;
+          kpiClv.textContent = `${avgClv >= 0 ? '+' : ''}${avgClv.toFixed(1)}%`;
+          kpiClv.style.color = avgClv >= 0 ? '#22D3EE' : '#EF4444';
+          kpiClvCount.textContent = `${clvValues.length} pick${clvValues.length === 1 ? '' : 's'} con cierre`;
+        } else { kpiClv.textContent = '--'; kpiClvCount.textContent = 'Sin capturas'; }
+      }
       const ctx = document.getElementById('roiChart');
       if (ctx && typeof Chart !== 'undefined') {
         let running = appState.initialBankroll || 10000;
@@ -3462,6 +3544,190 @@
         const r = { '1.01-1.59': 0, '1.60-2.19': 0, '2.20-3.49': 0, '3.50+': 0 };
         resolved.forEach(t => { const o = Number(t.combinedOdd) || 1; const k = o < 1.6 ? '1.01-1.59' : o < 2.2 ? '1.60-2.19' : o < 3.5 ? '2.20-3.49' : '3.50+'; if (t.status === 'won') r[k]++; });
         odBox.innerHTML = Object.entries(r).map(([k, w]) => `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl px-3 py-2 flex justify-between"><span>Momio ${k}</span><strong class="text-[#3B82F6]">${w} G</strong></div>`).join('');
+      }
+    }
+
+    // ==================== CONSENSO DE FUENTES ====================
+    // Cuenta cuántas fuentes reales ven EV positivo frente al momio del pick.
+    // No altera mezcla, EV, Kelly ni veredicto: es solo una etiqueta de seguimiento.
+    function computeSourceConsensus(sources, odd) {
+      const valid = (Array.isArray(sources) ? sources : []).filter(x => x && isFinite(x.prob) && isFinite(x.lose) && odd > 1);
+      const evaluated = valid.map(x => {
+        const ev = (x.prob * (odd - 1) - x.lose) * 100;
+        return { name: x.name, prob: x.prob, ev, positive: ev > 0 };
+      });
+      return { positive: evaluated.filter(x => x.positive).length, total: evaluated.length, sources: evaluated };
+    }
+
+    // ==================== RADAR EV (tarjeta descargable) ====================
+    function escapeRadarHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function buildRadarEvCardHtml(d) {
+      const pct = (v) => (v === null || v === undefined || isNaN(v)) ? null : `${(v * 100).toFixed(1)}%`;
+      const best = d.best || {};
+      const meta = [`Prob. modelo ${pct(best.prob) || '--'}`, `EV ${best.ev >= 0 ? '+' : ''}${Number(best.ev || 0).toFixed(1)}%`];
+      if (d.houseProb !== null && d.houseProb !== undefined) meta.push(`Casa ${pct(d.houseProb)}`);
+      if (d.iaProb !== null && d.iaProb !== undefined) meta.push(`IA ${pct(d.iaProb)}`);
+      if (d.consensus && d.consensus.label) meta.push(d.consensus.label);
+      const kpis = [];
+      if (d.cornersProj) kpis.push(['Córners proy.', Number(d.cornersProj).toFixed(1)]);
+      kpis.push(['Over 2.5', pct(d.o25)], ['BTTS', pct(d.btts)]);
+      const risk = d.noBet
+        ? `<div style="margin-top:12px;background:rgba(255,23,68,.13);border:1px solid rgba(255,23,68,.65);border-radius:10px;padding:9px 11px;font-size:13px"><b style="color:#FB7185">⚠️ No apostar: ${escapeRadarHtml(d.noBet.label)} @ ${Number(d.noBet.odd).toFixed(2)}</b><span style="color:#FECDD3"> · EV ${Number(d.noBet.ev).toFixed(1)}%</span></div>`
+        : `<div style="margin-top:12px;background:rgba(255,23,68,.13);border:1px solid rgba(255,23,68,.65);border-radius:10px;padding:9px 11px;font-size:13px"><b style="color:#FB7185">⚠️ Riesgo principal: empate ${pct(d.drawProb) || '--'}</b>${d.topScore ? `<span style="color:#FECDD3"> · Marcador más probable ${escapeRadarHtml(d.topScore)}</span>` : ''}</div>`;
+      return `<div style="box-sizing:border-box;width:450px;background:linear-gradient(145deg,#07131F,#0B2233);color:#EEF7FF;border:1px solid #164E63;border-radius:16px;padding:18px;font-family:Arial,Helvetica,sans-serif">
+        <div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;color:#7DD3FC"><span>RADAR EV · MODELO PREDICTIVO</span><span style="color:${escapeRadarHtml(d.ratingColor || '#4ADE80')};font-weight:800">${escapeRadarHtml(d.rating || '')}</span></div>
+        ${d.league ? `<div style="font-size:11px;color:#94A3B8;margin-top:8px;text-transform:uppercase;letter-spacing:.06em">${escapeRadarHtml(d.league)}</div>` : ''}
+        <div style="font-size:21px;font-weight:800;margin:6px 0 2px">${escapeRadarHtml(d.home)} vs ${escapeRadarHtml(d.away)}</div>
+        <div style="font-size:25px;font-weight:900;color:${escapeRadarHtml(d.ratingColor || '#4ADE80')}">${escapeRadarHtml(best.label || '')} @ ${Number(best.odd || 0).toFixed(2)}</div>
+        <div style="font-size:13px;color:#CBD5E1;margin-top:5px">${meta.map(escapeRadarHtml).join(' · ')}</div>
+        <div style="height:8px;background:#1E293B;border-radius:99px;overflow:hidden;margin:12px 0 4px"><div style="width:${Math.max(0, Math.min(100, (best.prob || 0) * 100)).toFixed(1)}%;height:100%;background:linear-gradient(90deg,#22C55E,#A3E635)"></div></div>
+        <div style="display:grid;grid-template-columns:repeat(${kpis.length},1fr);gap:8px;margin-top:12px;text-align:center;font-size:12px">${kpis.map(k => `<div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px">${escapeRadarHtml(k[0])}<b style="display:block;font-size:17px;margin-top:2px">${escapeRadarHtml(k[1])}</b></div>`).join('')}</div>
+        ${risk}
+        <div style="margin-top:11px;font-size:10px;color:#94A3B8;text-align:center;letter-spacing:.5px">DIXON-COLES · BZZOIRO · PITCHAPI · FINES INFORMATIVOS</div>
+      </div>`;
+    }
+    async function downloadRadarEvCard(matchId) {
+      const d = radarEvMap[matchId];
+      if (!d) return showToast('Primero simula el partido para generar la tarjeta', 'warning');
+      if (typeof html2canvas === 'undefined') return showToast('No se pudo cargar el generador de imagen', 'error');
+      const stage = document.createElement('div');
+      stage.style.cssText = 'position:fixed;left:-10000px;top:0;padding:16px;background:#0A0A0A;z-index:-1;pointer-events:none';
+      stage.innerHTML = buildRadarEvCardHtml(d);
+      document.body.appendChild(stage);
+      try {
+        const card = stage.firstElementChild;
+        const canvas = await html2canvas(card, { backgroundColor: '#0A0A0A', scale: 2, useCORS: true, width: card.scrollWidth, height: card.scrollHeight });
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('Error al exportar PNG');
+        const slug = `${d.home}-vs-${d.away}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `radar-ev-${slug || 'partido'}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        showToast('Tarjeta RADAR EV descargada', 'success');
+      } catch (err) {
+        showToast(`Error al generar tarjeta: ${err.message}`, 'error');
+      } finally { stage.remove(); }
+    }
+
+    // ==================== CLV (cierre PinnFeed) ====================
+    function pickClv(p) {
+      const taken = Number(p?.odd || p?.odds), closing = Number(p?.closingOdd);
+      if (!taken || taken <= 1 || !closing || closing <= 1) return null;
+      return (taken / closing - 1) * 100;
+    }
+    function clvEligiblePick(p) {
+      if (!p || (p.pickStatus && p.pickStatus !== 'pending')) return false;
+      // Si el pick trae veredicto guardado, solo VALE LA PENA; picks viejos sin veredicto se incluyen.
+      if (p.verdictRating && p.verdictRating !== 'VALE LA PENA') return false;
+      if (p.commenceTime) {
+        const start = new Date(p.commenceTime).getTime();
+        if (!isNaN(start) && start <= Date.now()) return false;
+      }
+      return ['ml', 'total', 'spread'].includes(p.type);
+    }
+    function extractPinnFeedClosingOdd(ev, pick) {
+      if (!ev || !pick) return null;
+      const markets = Array.isArray(ev.markets) ? ev.markets : [];
+      const period0 = (m) => m.period === 0 || m.period === undefined;
+      const outOdd = (mkt, name) => {
+        const o = mkt?.outcomes?.find(x => String(x.name).toLowerCase() === name);
+        const n = Number(o?.decimal);
+        return n > 1 ? n : null;
+      };
+      const sel = String(pick.selection || '');
+      if (pick.type === 'ml') {
+        const ml = markets.find(m => m.type === 'moneyline' && period0(m));
+        const homeOdd = outOdd(ml, 'home'), drawOdd = outOdd(ml, 'draw'), awayOdd = outOdd(ml, 'away');
+        if (/doble oport\.?\s*1x/i.test(sel)) return (homeOdd && drawOdd) ? 1 / ((1 / homeOdd) + (1 / drawOdd)) : null;
+        if (/doble oport\.?\s*x2/i.test(sel)) return (awayOdd && drawOdd) ? 1 / ((1 / awayOdd) + (1 / drawOdd)) : null;
+        if (/empate/i.test(sel)) return drawOdd;
+        const team = sel.replace(/\(ml\)/i, '').trim();
+        if (teamNamesMatch(team, ev.home)) return homeOdd;
+        if (teamNamesMatch(team, ev.away)) return awayOdd;
+        return null;
+      }
+      if (pick.type === 'total') {
+        const m = sel.match(/(over|under)\s+(-?\d+(?:\.\d+)?)/i);
+        if (!m) return null;
+        const line = parseFloat(m[2]);
+        const mkt = markets.find(x => x.type === 'total' && period0(x) && Math.abs(Number(x.line ?? x.outcomes?.[0]?.points) - line) < 0.001);
+        return outOdd(mkt, m[1].toLowerCase());
+      }
+      if (pick.type === 'spread') {
+        const m = sel.match(/^(.*?)\s+([+-]?\d+(?:\.\d+)?)$/);
+        if (!m) return null;
+        const team = m[1].trim(), line = parseFloat(m[2]);
+        const isHome = teamNamesMatch(team, ev.home), isAway = teamNamesMatch(team, ev.away);
+        if (!isHome && !isAway) return null;
+        const mkt = markets.find(x => x.type === 'spread' && period0(x));
+        if (!mkt) return null;
+        const homeLine = Number(mkt.line ?? mkt.outcomes?.find(o => String(o.name).toLowerCase() === 'home')?.points);
+        if (isNaN(homeLine)) return null;
+        if (isHome && Math.abs(homeLine - line) > 0.001) return null;
+        if (isAway && Math.abs((-homeLine) - line) > 0.001) return null;
+        return outOdd(mkt, isHome ? 'home' : 'away');
+      }
+      return null;
+    }
+    function findPinnFeedEventForPick(events, pick) {
+      const byId = events.find(ev => String(ev.id) === String(pick.matchId));
+      if (byId) return byId;
+      const parts = String(pick.event || '').split(/\s+vs\.?\s+/i);
+      if (parts.length < 2) return null;
+      return events.find(ev => teamNamesMatch(ev.home, parts[0]) && teamNamesMatch(ev.away, parts[1])) || null;
+    }
+    async function captureClosingClv() {
+      const btn = document.getElementById('captureClvBtn');
+      const targets = [];
+      appState.tickets.forEach(t => {
+        if (t.status !== 'pending') return;
+        (t.picks || []).forEach(p => { if (clvEligiblePick(p)) targets.push(p); });
+      });
+      if (!targets.length) return showToast('Sin picks pendientes elegibles para CLV (VALE LA PENA o sin veredicto guardado, antes del inicio)', 'warning');
+      if (!apiKeys.pinnfeed) { openApiModal(); return showToast('Configura tu API Key de PinnFeed', 'warning'); }
+      const prev = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Capturando CLV...'; }
+      let captured = 0, started = 0, notFound = 0;
+      try {
+        const events = [];
+        const offsets = [0, 50, 100, 150, 200, 250, 300, 350, 400, 450];
+        for (let i = 0; i < offsets.length; i++) {
+          if (i > 0) await new Promise(r => setTimeout(r, 1100));
+          const url = `/api/pinnfeed?sport=soccer&limit=50&offset=${offsets[i]}&apiKey=${encodeURIComponent(apiKeys.pinnfeed)}`;
+          let res = await fetch(url);
+          if (!res.ok) { await new Promise(r => setTimeout(r, 2200)); res = await fetch(url); }
+          if (!res.ok) throw new Error(`PinnFeed HTTP ${res.status}`);
+          const data = await res.json();
+          const page = Array.isArray(data.events) ? data.events : [];
+          events.push(...page);
+          const allFound = targets.every(p => findPinnFeedEventForPick(events, p));
+          if (allFound || page.length < 50) break;
+        }
+        const nowIso = new Date().toISOString();
+        targets.forEach(p => {
+          const ev = findPinnFeedEventForPick(events, p);
+          if (!ev) { notFound++; return; }
+          if (ev.startTime) {
+            const start = new Date(ev.startTime).getTime();
+            if (!isNaN(start) && start <= Date.now()) { started++; return; }
+            if (!p.commenceTime) p.commenceTime = ev.startTime;
+          }
+          const closing = extractPinnFeedClosingOdd(ev, p);
+          if (!closing) { notFound++; return; }
+          p.closingOdd = Number(closing.toFixed(4));
+          p.closingCapturedAt = nowIso;
+          captured++;
+        });
+        if (captured) { saveState(); renderTickets(); }
+        showToast(`CLV: ${captured} capturado${captured === 1 ? '' : 's'}${started ? ` · ${started} ya iniciado${started === 1 ? '' : 's'}` : ''}${notFound ? ` · ${notFound} sin momio exacto` : ''}`, captured ? 'success' : 'warning');
+      } catch (err) {
+        showToast(`Error CLV: ${err.message}`, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = prev; }
       }
     }
 
