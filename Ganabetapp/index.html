@@ -1159,16 +1159,53 @@
       const matches = shorter.filter(w => longer.some(lw => lw === w || (w.length >= 4 && lw.includes(w)) || (lw.length >= 4 && w.includes(lw))));
       return matches.length === shorter.length || (shorter.length >= 2 && matches.length / shorter.length >= 0.66);
     }
+    function pruneGanabetCache() {
+      // Las cachés (PinnFeed/PitchAPI) son prescindibles; el estado con
+      // tickets y bankroll NO. Si el almacenamiento se llena, se sacrifica
+      // caché antes que perder un ticket registrado.
+      let removed = 0;
+      try {
+        Object.keys(localStorage).forEach(k => {
+          if (k.startsWith(CACHE_PREFIX)) { localStorage.removeItem(k); removed++; }
+        });
+      } catch (e) {}
+      return removed;
+    }
     function loadState() {
       try {
         const s = localStorage.getItem(STATE_KEY);
-        if (s) appState = { ...appState, ...JSON.parse(s) };
+        if (s) {
+          try {
+            const parsed = JSON.parse(s);
+            if (parsed && typeof parsed === 'object') {
+              appState = { ...appState, ...parsed };
+              if (!Array.isArray(appState.tickets)) appState.tickets = [];
+              if (!Number.isFinite(Number(appState.bankroll))) appState.bankroll = 10000;
+            }
+          } catch (e) {
+            // Estado corrupto: respaldar antes de que un guardado lo sobrescriba
+            try { localStorage.setItem(STATE_KEY + '_backup_corrupto', s); } catch (e2) {}
+          }
+        }
         const k = localStorage.getItem(KEYS_STORAGE);
         if (k) apiKeys = { ...apiKeys, ...JSON.parse(k) };
       } catch (e) {}
     }
     function saveState() {
-      try { localStorage.setItem(STATE_KEY, JSON.stringify(appState)); } catch (e) {}
+      const payload = JSON.stringify(appState);
+      try {
+        localStorage.setItem(STATE_KEY, payload);
+      } catch (e) {
+        // Probable cuota llena por cachés: limpiarlas y reintentar una vez
+        pruneGanabetCache();
+        try { localStorage.setItem(STATE_KEY, payload); }
+        catch (e2) { return false; }
+      }
+      // Verificar que lo guardado se puede leer y trae los tickets actuales
+      try {
+        const check = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+        return !!check && Array.isArray(check.tickets) && check.tickets.length === appState.tickets.length;
+      } catch (e) { return false; }
     }
 
     let toastTimer;
@@ -2830,8 +2867,15 @@
 
       appState.tickets.unshift(newTicket);
       appState.bankroll -= stake;
+      if (!saveState()) {
+        // No se pudo persistir: revertir para no mostrar un ticket fantasma
+        // que desaparecería al recargar, y conservar el boleto para reintentar
+        appState.tickets = appState.tickets.filter(t => t.id !== newTicket.id);
+        appState.bankroll += stake;
+        updateBankrollUI();
+        return showToast('No se pudo guardar el ticket (almacenamiento lleno). Libera espacio e inténtalo de nuevo', 'error');
+      }
       betSlip = [];
-      saveState();
       updateBankrollUI();
       closeFloatingViewer();
       renderMatches();
