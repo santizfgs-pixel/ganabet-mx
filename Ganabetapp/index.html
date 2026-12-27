@@ -1834,14 +1834,27 @@
         consensus.label = `Consenso ${consensus.positive}/${consensus.total}` + (iaProbBest === null || iaProbBest === undefined ? (bz ? ' · sin IA aplicable' : ' · sin IA') : '');
         consensus.detail = consensus.sources.map(x => `${x.name} ${x.positive ? '✓' : '✗'}`).join(' · ');
         best.consensus = consensus;
-        const worst = ranked.length ? ranked[ranked.length - 1] : null;
+        // Mercado trampa solo si es tentador: córners, Over goles o favorito corto.
+        // Un rival largo ML con EV muy negativo no aporta como aviso.
+        const trap = ranked
+          .filter(c => c.selection !== best.selection && c.ev <= -15 && (
+            c.market === 'Córners' ||
+            (c.market === 'Goles' && c.label.startsWith('Over')) ||
+            (c.odd > 1 && c.odd < 1.60)
+          ))
+          .sort((a, b) => a.ev - b.ev)[0] || null;
+        const sourcesUsed = ['Dixon-Coles'];
+        if (iaProbBest !== null && iaProbBest !== undefined) sourcesUsed.push('Bzzoiro');
+        if (pjC && pjC.proj > 0) sourcesUsed.push('PitchAPI');
         radarEvMap[matchId] = {
           home: m.home, away: m.away, league: m.league || '', rating: rating[0], ratingColor: rating[1],
           best: { ...best }, houseProb: houseProbBest, iaProb: iaProbBest, consensus,
-          drawProb: bd, topScore: topScores[0]?.score || null,
+          homeProb: bh, drawProb: bd, awayProb: ba, topScore: topScores[0]?.score || null,
           o25: o25p, btts: bttsp,
           cornersProj: (pjC && pjC.proj > 0) ? pjC.proj : null,
-          noBet: (worst && worst.selection !== best.selection && worst.ev <= -15) ? { label: worst.label, odd: worst.odd, ev: worst.ev } : null
+          cornersLine: (plC && plC.line) ? plC.line : null,
+          sourcesUsed,
+          noBet: trap ? { label: trap.label, odd: trap.odd, ev: trap.ev, market: trap.market } : null
         };
       }
       // Comparador de líneas de goles con los momios alternos que ya trae PinnFeed
@@ -3573,9 +3586,51 @@
       const kpis = [];
       if (d.cornersProj) kpis.push(['Córners proy.', Number(d.cornersProj).toFixed(1)]);
       kpis.push(['Over 2.5', pct(d.o25)], ['BTTS', pct(d.btts)]);
-      const risk = d.noBet
-        ? `<div style="margin-top:12px;background:rgba(255,23,68,.13);border:1px solid rgba(255,23,68,.65);border-radius:10px;padding:9px 11px;font-size:13px"><b style="color:#FB7185">⚠️ No apostar: ${escapeRadarHtml(d.noBet.label)} @ ${Number(d.noBet.odd).toFixed(2)}</b><span style="color:#FECDD3"> · EV ${Number(d.noBet.ev).toFixed(1)}%</span></div>`
-        : `<div style="margin-top:12px;background:rgba(255,23,68,.13);border:1px solid rgba(255,23,68,.65);border-radius:10px;padding:9px 11px;font-size:13px"><b style="color:#FB7185">⚠️ Riesgo principal: empate ${pct(d.drawProb) || '--'}</b>${d.topScore ? `<span style="color:#FECDD3"> · Marcador más probable ${escapeRadarHtml(d.topScore)}</span>` : ''}</div>`;
+      // Riesgo = forma principal en que pierde ESTE pick, con probabilidad del snapshot.
+      // El push (líneas enteras/cuartos) no se cuenta como pérdida: best.lose ya lo separa.
+      const lineOf = (label) => { const mm = String(label || '').match(/(\d+(?:\.\d+)?)/); return mm ? Number(mm[1]) : null; };
+      const loseProb = (best.lose !== null && best.lose !== undefined) ? best.lose : Math.max(0, 1 - (best.prob || 0) - (best.push || 0));
+      const pushTxt = (best.push > 0.005) ? ` · push ${pct(best.push)}` : '';
+      let riskMain = '';
+      if (best.market === 'Córners') {
+        const line = d.cornersLine ?? lineOf(best.label);
+        const isOver = String(best.label || '').startsWith('Over');
+        riskMain = `proyección ${d.cornersProj ? Number(d.cornersProj).toFixed(1) : '--'} vs línea ${line ?? '--'} · ${isOver ? 'no superar la línea' : 'superar la línea'} ${pct(loseProb) || '--'}${pushTxt}`;
+      } else if (best.market === 'Goles') {
+        const line = lineOf(best.label);
+        const isOver = String(best.label || '').startsWith('Over');
+        if (line !== null && Math.abs(line % 1 - 0.5) < 0.001) {
+          riskMain = isOver
+            ? `${Math.floor(line)} o menos goles ${pct(loseProb) || '--'}`
+            : `${Math.ceil(line)}+ goles ${pct(loseProb) || '--'}`;
+        } else {
+          riskMain = `${isOver ? 'no superar' : 'superar'} ${line ?? '--'} goles · prob. de perder ${pct(loseProb) || '--'}${pushTxt}`;
+        }
+      } else if (best.selection === 'Doble Oport. 1X') {
+        riskMain = `derrota de ${d.home} ${pct(d.awayProb) || '--'}`;
+      } else if (best.selection === 'Doble Oport. X2') {
+        riskMain = `derrota de ${d.away} ${pct(d.homeProb) || '--'}`;
+      } else if (best.selection === 'Empate (X)') {
+        const winnerProb = (d.homeProb !== null && d.homeProb !== undefined && d.awayProb !== null && d.awayProb !== undefined) ? d.homeProb + d.awayProb : loseProb;
+        riskMain = `que haya ganador ${pct(winnerProb) || '--'}`;
+      } else if (best.selection === `${d.home} (ML)`) {
+        riskMain = (d.awayProb > d.drawProb)
+          ? `derrota ante ${d.away} ${pct(d.awayProb) || '--'}`
+          : `empate ${pct(d.drawProb) || '--'}`;
+      } else if (best.selection === `${d.away} (ML)`) {
+        riskMain = (d.homeProb > d.drawProb)
+          ? `derrota ante ${d.home} ${pct(d.homeProb) || '--'}`
+          : `empate ${pct(d.drawProb) || '--'}`;
+      } else {
+        riskMain = `prob. de perder ${pct(loseProb) || '--'}${pushTxt}`;
+      }
+      const strip = (inner) => `<div style="margin-top:12px;background:rgba(255,23,68,.13);border:1px solid rgba(255,23,68,.65);border-radius:10px;padding:9px 11px;font-size:13px">${inner}</div>`;
+      const risk = strip(`<b style="color:#FB7185">⚠️ Riesgo principal: ${escapeRadarHtml(riskMain)}</b>${d.topScore && best.market !== 'Córners' ? `<span style="color:#FECDD3"> · Marcador más probable ${escapeRadarHtml(d.topScore)}</span>` : ''}`)
+        + (d.noBet ? strip(`<b style="color:#FB7185">⚠️ No apostar: ${escapeRadarHtml(d.noBet.label)} @ ${Number(d.noBet.odd).toFixed(2)}</b><span style="color:#FECDD3"> · EV ${Number(d.noBet.ev).toFixed(1)}%</span>`) : '');
+      const sourcesUsed = (Array.isArray(d.sourcesUsed) && d.sourcesUsed.length)
+        ? d.sourcesUsed
+        : ['Dixon-Coles', ...((d.iaProb !== null && d.iaProb !== undefined) ? ['Bzzoiro'] : []), ...(d.cornersProj ? ['PitchAPI'] : [])];
+      const footerSources = sourcesUsed.map(x => String(x).toUpperCase()).join(' · ');
       return `<div style="box-sizing:border-box;width:450px;background:linear-gradient(145deg,#07131F,#0B2233);color:#EEF7FF;border:1px solid #164E63;border-radius:16px;padding:18px;font-family:Arial,Helvetica,sans-serif">
         <div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;color:#7DD3FC"><span>RADAR EV · MODELO PREDICTIVO</span><span style="color:${escapeRadarHtml(d.ratingColor || '#4ADE80')};font-weight:800">${escapeRadarHtml(d.rating || '')}</span></div>
         ${d.league ? `<div style="font-size:11px;color:#94A3B8;margin-top:8px;text-transform:uppercase;letter-spacing:.06em">${escapeRadarHtml(d.league)}</div>` : ''}
@@ -3585,7 +3640,7 @@
         <div style="height:8px;background:#1E293B;border-radius:99px;overflow:hidden;margin:12px 0 4px"><div style="width:${Math.max(0, Math.min(100, (best.prob || 0) * 100)).toFixed(1)}%;height:100%;background:linear-gradient(90deg,#22C55E,#A3E635)"></div></div>
         <div style="display:grid;grid-template-columns:repeat(${kpis.length},1fr);gap:8px;margin-top:12px;text-align:center;font-size:12px">${kpis.map(k => `<div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px">${escapeRadarHtml(k[0])}<b style="display:block;font-size:17px;margin-top:2px">${escapeRadarHtml(k[1])}</b></div>`).join('')}</div>
         ${risk}
-        <div style="margin-top:11px;font-size:10px;color:#94A3B8;text-align:center;letter-spacing:.5px">DIXON-COLES · BZZOIRO · PITCHAPI · FINES INFORMATIVOS</div>
+        <div style="margin-top:11px;font-size:10px;color:#94A3B8;text-align:center;letter-spacing:.5px">${footerSources} · FINES INFORMATIVOS</div>
       </div>`;
     }
     async function downloadRadarEvCard(matchId) {
