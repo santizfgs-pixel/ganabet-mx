@@ -526,53 +526,7 @@
       color: #A1A1AA;
       margin-bottom: 3px;
     }
-  
-    .bt-card{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
-    .bt-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 8px;border-bottom:1px solid #ececec}
-    .bt-title{font-size:22px;font-weight:700}.bt-arrow{color:#9E0000;font-size:22px;font-weight:700;margin-right:8px}
-    .bt-head-right{display:flex;gap:16px}.bt-head-act{display:flex;flex-direction:column;align-items:center;font-size:11px;color:#222}
-    .bt-bar-gray{background:#3E3E3E;color:#fff;text-align:center;font-size:14px;padding:10px 12px}
-    .bt-bar-red{background:#9E0000;color:#fff;padding:12px 10px 10px;line-height:1.35}
-    .bt-bar-red .t{font-size:14px;font-weight:600;margin-bottom:10px}.bt-bar-red .s{font-size:14px}
-    .bt-legs{padding:2px 14px 4px}.bt-leg{padding:5px 0 7px}.bt-leg-match{font-size:13.5px;line-height:1.3}
-    .bt-leg-pick{font-size:13.5px;font-weight:700;margin:2px 0 5px}.bt-leg-line{font-size:13px}
-    .bt-tag{display:inline-block;border:1px solid #B40000;color:#B40000;font-size:11px;padding:2px 5px}
-    .bt-tag.won{border-color:#00A630;color:#007a22}.bt-tag.lost{border-color:#B40000;color:#B40000;background:#fdecec}
-    .bt-summary{padding:10px 14px 12px;font-size:14px;line-height:1.5}
-    .bt-footer{background:#F2F2F2;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
-    .bt-foot-left{font-size:13px;line-height:1.5}.bt-payout{border:1px solid #7BC47F;border-radius:6px;background:#F4FBF4;padding:6px 14px;text-align:center;min-width:118px}
-    .bt-payout .l{font-size:12px;color:#666}.bt-payout .v{font-size:19px;font-weight:700;white-space:nowrap}
-    .bt-actions{background:#F2F2F2;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 8px 12px}
-    .bt-btn{background:#00A630;color:#fff;border:none;border-radius:3px;padding:14px 10px;font-size:14px;text-transform:uppercase;min-height:76px;cursor:pointer}
-    .bt-legal{background:#FFF3CD;color:#664D03;border-top:3px solid #FFC107;font-size:14px;font-weight:700;line-height:1.4;text-align:center;padding:12px 14px}
-
-    .dt-card{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
-    .dt-top{background:#000;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
-    .dt-logo{background:#E10600;color:#fff;font-weight:800;font-style:italic;border-radius:6px;padding:4px 10px;font-size:18px}
-    .dt-bank{text-align:right;font-size:13px}.dt-bank svg{display:block;margin-left:auto}
-    .dt-head{background:#B40000;color:#fff;text-align:center;font-size:19px;padding:12px;position:relative}
-    .dt-head .arr{position:absolute;left:14px;font-size:24px;line-height:1}
-    .dt-rows{padding:6px 14px}.dt-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;font-size:15px}
-    .dt-row .v{color:#333;text-align:right}.dt-sep{border-bottom:1px solid #eee}
-    .dt-state{border:1.5px solid #5B9BD5;background:#DDEBF7;color:#222;border-radius:8px;padding:3px 12px}
-    .dt-state.won{border-color:#00A630;background:#E2F3E5}.dt-state.lost{border-color:#B40000;background:#FDECEC}
-    .dt-leg-head{background:#B40000;color:#fff;text-align:center;font-size:17px;padding:10px}
-    .dt-leg-body{padding:4px 14px 10px}.dt-pago{display:inline-block;border:1.5px solid #B40000;color:#B40000;border-radius:8px;padding:4px 14px;font-size:16px}
-    .dt-leg-tags{text-align:right;padding:4px 0}.dt-leg-tags .dt-state{display:inline-block;margin-top:6px}
-
-    /* v30 ajuste boleto idéntico referencia */
-    .dt-card{width:100%;max-width:420px;margin:0 auto;line-height:1.35}
-    .dt-top{padding:6px 12px;min-height:52px}.dt-logo{font-size:15px;padding:5px 12px}
-    .dt-bank{font-size:13px;line-height:1.2}.dt-bank svg{width:26px;height:22px}
-    .dt-head{font-size:17px;padding:10px}.dt-rows{padding:2px 14px}
-    .dt-row{padding:5px 0;font-size:14.5px;line-height:1.35}
-    .dt-state{display:inline-block;line-height:1.3;padding:3px 12px;vertical-align:middle}
-    .dt-leg-head{font-size:16px;padding:9px}.dt-leg-body{padding:2px 14px 8px}
-    .dt-pago{line-height:1.3;padding:4px 14px;font-size:15px}
-    .dt-gray{background:#F0F0F0;padding:26px 14px 30px}
-    .dt-gray .bt-legal{border-top:none;background:transparent;color:#555;font-size:13px;padding:0}
-    .ct-shell{align-items:center}.ct-shell>*{width:100%}
-</style>
+  </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#0A0A0A] text-[#FAFAFA]">
 
@@ -976,7 +930,7 @@
   <div id="classicTicketModal" class="hidden ct-backdrop" onclick="if(event.target===this) closeClassicTicket()">
     <div class="ct-shell">
       <div class="ct-topbar">
-        <span class="font-display uppercase text-xs font-bold tracking-widest text-[#A1A1AA]">Boleto Ganabet</span>
+        <span class="font-display uppercase text-xs font-bold tracking-widest text-[#A1A1AA]">DraftKings Ticket Preview</span>
         <button type="button" onclick="closeClassicTicket()" class="text-[#A1A1AA] hover:text-white text-xl font-bold leading-none px-1">&times;</button>
       </div>
 
@@ -985,28 +939,68 @@
         <span>Ocultar montos (Wager / To Win / Payout)</span>
       </label>
 
-      <div id="classicTicketCapture" class="dt-card">
-        <div class="dt-top"><span style="font-size:22px">&#9776;</span><span class="dt-logo">GANABET</span>
-          <div class="dt-bank"><svg width="26" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2"/><path d="M3 9h18"/></svg><span id="ctBankroll">$0.00</span></div></div>
-        <div class="dt-head"><span class="arr">&lsaquo;</span>Detalles de Apuesta</div>
-        <div class="dt-rows">
-          <div class="dt-row dt-sep"><span>Colocado en</span><span class="v" id="ctPlaced">--</span></div>
-          <div class="dt-row"><span>ID</span><span class="v" id="ctReceipt">0000000000</span></div>
-          <div class="dt-row"><span>Tipo de apuesta</span><span class="v" id="ctTypeLine">Derecha</span></div>
-          <div class="dt-row"><span>Estado</span><span class="dt-state" id="ctState">Abierto</span></div>
-          <div class="dt-row"><span>Ganador o G/P</span><span class="v">Ganador</span></div>
-          <div class="dt-row"><span>Momios</span><span class="v" id="ctSummaryOdds">+100</span></div>
-          <div class="dt-row dt-sep"></div>
-          <div class="dt-row"><span>Monto de Apuesta</span><span class="v" id="ctSummaryStake">$ 0.00</span></div>
-          <div class="dt-row"><span id="ctWinLabel">Ganancia</span><span class="v" id="ctSummaryWin">$ 0.00</span></div>
+      <div id="classicTicketCapture" class="ct-card">
+        <div class="ct-brand-row">
+          <div class="ct-brand-left">
+            <div class="ct-brand-shield">DK</div>
+            <div>
+              <div class="ct-brand-name">DRAFTKINGS</div>
+              <div class="ct-brand-sub">SPORTSBOOK</div>
+            </div>
+          </div>
+          <div class="ct-mybets">
+            <svg class="w-3.5 h-3.5 text-[#53D337]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V7z" />
+            </svg>
+            <span>MY BETS</span>
+          </div>
         </div>
-        <div id="ctLegs"></div>
-        <div class="dt-gray"><div class="bt-legal ct-legal">SIMULACI&Oacute;N &middot; Boleto de control personal, no es una apuesta real ni un recibo de ninguna casa. +18.</div></div>
+
+        <div class="ct-header">
+          <div>
+            <div id="ctTicketId" class="ct-ticket-id">Ticket # DK-0000000</div>
+            <div id="ctPlaced" class="ct-placed">Placed: --</div>
+          </div>
+          <span id="ctStatusBadge" class="ct-badge pending">
+            <span class="ct-badge-dot"></span>
+            <span id="ctStatusBadgeText">Pending</span>
+          </span>
+        </div>
+
+        <div class="ct-parlay-head">
+          <div id="ctParlayTitle" class="ct-parlay-title">2-Leg Parlay</div>
+          <div id="ctParlaySub" class="ct-parlay-sub">Total Odds: +100</div>
+        </div>
+
+        <div id="ctSectionTitle" class="ct-section-title">SELECTIONS (0)</div>
+        <div id="ctLegs" class="ct-legs"></div>
+
+        <div class="ct-summary">
+          <div class="ct-row">
+            <span class="ct-row-label">Wager:</span>
+            <span id="ctWager" class="ct-row-val">$0.00</span>
+          </div>
+          <div class="ct-row">
+            <span class="ct-row-label">Total Odds:</span>
+            <span id="ctTotalOdds" class="ct-row-val">+100</span>
+          </div>
+          <div class="ct-row">
+            <span class="ct-row-label">To Win:</span>
+            <span id="ctToWin" class="ct-row-val">$0.00</span>
+          </div>
+          <div id="ctPayoutRow" class="ct-row ct-row-payout">
+            <span id="ctPayoutLabel" class="ct-row-label">Potential Payout:</span>
+            <span id="ctPayout" class="ct-row-val">$0.00</span>
+          </div>
+        </div>
+
+        <div class="ct-legal">
+          Simulación visual para proyecto personal / prueba de diseño. No representa una apuesta real ni promueve el juego. +18.
+        </div>
       </div>
 
       <div class="ct-actions">
         <button type="button" id="ctShareBtn" class="ct-btn ct-btn-share" onclick="shareClassicTicket()">COMPARTIR</button>
-        <button type="button" id="ctPagoBtn" class="ct-btn" onclick="togglePagoAnticipado()">PAGO ANTICIPADO: SÍ</button>
         <button type="button" class="ct-btn ct-btn-cashout" onclick="setClassicStatus('cashout')">CASH OUT</button>
         <button type="button" class="ct-btn ct-btn-won" onclick="setClassicStatus('won')">GANADO</button>
         <button type="button" class="ct-btn ct-btn-lost" onclick="setClassicStatus('lost')">PERDIDO</button>
@@ -2645,7 +2639,7 @@
       if (idx >= 0) betSlip.splice(idx, 1);
       else {
         betSlip = betSlip.filter(b => b.matchId !== matchId);
-        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, odd: Number(odd) || 1.90, commenceTime: m.commenceTime || '', date: m.date || '' });
+        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, odd: Number(odd) || 1.90 });
       }
       renderMatches();
       updateBetSlipUI();
@@ -3547,42 +3541,6 @@
       else card.appendChild(picker);
     }
 
-
-    function boletoLegText(l) {
-      const sel = String(l.selection || '').trim();
-      const ev = String(l.event || '').trim();
-      const teams = ev.split(/\s+vs\.?\s+/i);
-      const home = teams[0] || '', away = teams[1] || '';
-      let m;
-      if ((m = sel.match(/Doble Oport\.?\s*(1X|X2)/i))) {
-        const pick = m[1].toUpperCase() === '1X' ? `${home}/Empate` : `Empate/${away}`;
-        return { market: 'Doble Oportunidad', pick, line: '' };
-      }
-      if ((m = sel.match(/(Over|Under)\s+([0-9]+(?:\.[0-9]+)?)\s*C[\u00f3o]rners/i))) {
-        return { market: 'Tiros de esquina Over/Under', pick: `${m[1]} (${m[2]})`, line: m[2] };
-      }
-      if ((m = sel.match(/(Over|Under)\s+([0-9]+(?:\.[0-9]+)?)(?:\s*goles)?$/i))) {
-        return { market: 'Total Goles Over/Under', pick: `${m[1]} (${m[2]})`, line: m[2] };
-      }
-      if (/^Empate\s*\(X\)$/i.test(sel)) return { market: 'Resultado Final (Tiempo Regular)', pick: 'Empate', line: '', tag: true };
-      if (/\(ML\)$/i.test(sel)) return { market: /nba/i.test(String(l.league||'')) ? 'Uno contra Uno' : 'Resultado Final (Tiempo Regular)', pick: sel.replace(/\s*\(ML\)$/i, ''), line: '', tag: !/nba/i.test(String(l.league||'')) };
-      if (/btts|ambos/i.test(sel)) return { market: 'Ambos equipos marcan', pick: sel, line: '' };
-      return { market: l.market || 'Mercado', pick: sel, line: '' };
-    }
-
-
-    function togglePagoAnticipado() {
-      classicTicketData.showPago = classicTicketData.showPago === false ? true : false;
-      try { localStorage.setItem('ganabet_showPago', classicTicketData.showPago ? '1' : '0'); } catch (e) {}
-      const b = document.getElementById('ctPagoBtn');
-      if (b) b.textContent = 'PAGO ANTICIPADO: ' + (classicTicketData.showPago ? 'SÍ' : 'NO');
-      renderClassicTicketLegs(classicTicketData.legs, classicTicketData.status || 'pending');
-    }
-    function pagoAnticipadoOn() {
-      if (classicTicketData && classicTicketData.showPago !== undefined) return classicTicketData.showPago !== false;
-      try { return localStorage.getItem('ganabet_showPago') !== '0'; } catch (e) { return true; }
-    }
-
     function renderClassicTicketLegs(legs, ticketStatus) {
       const container = document.getElementById('ctLegs');
       if (!container) return;
@@ -3620,22 +3578,23 @@
           statusTagHtml = `<div class="ct-leg-status-tag won">${ticketStatus === 'cashout' ? 'CASH OUT' : 'WON'}</div>`;
         }
 
-        const bt = boletoLegText(l);
-        const oddTxt = appState.oddsFormat === 'american' ? decimalToAmerican(l.odd) : formatOdd(l.odd);
-        let fecha = '';
-        if (l.commenceTime) { const d = new Date(l.commenceTime); if (!isNaN(d)) fecha = d.toLocaleDateString('es-MX',{day:'2-digit',month:'short'}).replace('.','') + ' ' + d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:false}); }
-        else if (l.date) fecha = l.date;
-        const legState = isPushLeg ? 'Push' : isLost ? 'No Ganadora' : isWon ? (ticketStatus === 'cashout' ? 'Cash Out' : 'Ganadora') : 'Abierto';
-        const legStateCls = isLost ? 'lost' : isWon ? 'won' : '';
-        const pago = (!isLost && !isWon && !isPushLeg && bt.tag && pagoAnticipadoOn()) ? '<span class="dt-pago">Pago Anticipado</span><br/>' : '';
+        const rawSel = String(l.selection || '').trim();
+
         return `
-          <div class="dt-leg-head">${bt.pick}</div>
-          <div class="dt-leg-body">
-            ${fecha ? `<div class="dt-row"><span>Fecha</span><span class="v">${fecha}</span></div>` : ''}
-            <div class="dt-leg-tags">${pago}<span class="dt-state ${legStateCls}">${legState}</span></div>
-            <div class="dt-row dt-sep"><span>Evento</span><span class="v">${l.event || ''}</span></div>
-            <div class="dt-row"><span>Apuesta</span><span class="v">${bt.market}</span></div>
-            <div class="dt-row"><span>Momios</span><span class="v">${oddTxt}</span></div>
+          <div class="ct-leg">
+            <div class="ct-leg-left">
+              <span class="ct-leg-icon ${iconClass}">${iconGlyph}</span>
+              <div class="min-w-0">
+                <div class="ct-leg-sel">${rawSel}</div>
+                ${voidTagHtml}
+                <div class="ct-leg-event">${l.event || ''}</div>
+                <div class="ct-leg-market">${l.market ? `${l.market} · Main Market` : formatDkLegMarket(rawSel)}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="ct-leg-odd">${appState.oddsFormat === 'american' ? decimalToAmerican(l.odd) : formatOdd(l.odd)}</div>
+              ${statusTagHtml}
+            </div>
           </div>
         `;
       }).join('');
@@ -3657,7 +3616,6 @@
         pickStatus: p.pickStatus || 'pending',
         liveScore: p.liveScore || '',
         market: p.market || '',
-        commenceTime: p.commenceTime || '', date: p.date || '', type: p.type || '', league: p.league || '',
         pushVoid: Boolean(p.pushVoid)
       }));
       const totalOdd = Number(t.combinedOdd) || legs.reduce((acc, l) => acc * l.odd, 1);
@@ -3686,6 +3644,10 @@
       if (hideCb) hideCb.checked = false;
 
       const count = legs.length;
+      document.getElementById('ctTicketId').textContent = `Ticket # ${classicTicketData.id}`;
+      document.getElementById('ctPlaced').textContent = `Placed: ${placed}`;
+      document.getElementById('ctParlayTitle').textContent = count > 1 ? `${count}-Leg Parlay` : 'Single Bet';
+      document.getElementById('ctSectionTitle').textContent = `SELECTIONS (${count})`;
       renderClassicTicketLegs(legs, status);
 
       setClassicStatus(status);
@@ -3704,7 +3666,6 @@
         odd: Number(item.odd) || 1.01,
         pickStatus: 'pending',
         liveScore: '',
-        commenceTime: item.commenceTime || '', date: item.date || '', type: item.type || '', league: item.league || '',
         pushVoid: Boolean(item.pushVoid)
       }));
       const totalOdd = legs.reduce((acc, l) => acc * l.odd, 1);
@@ -3722,6 +3683,10 @@
       };
 
       const count = legs.length;
+      document.getElementById('ctTicketId').textContent = `Ticket # ${classicTicketData.id}`;
+      document.getElementById('ctPlaced').textContent = `Placed: ${placed}`;
+      document.getElementById('ctParlayTitle').textContent = count > 1 ? `${count}-Leg Parlay` : 'Single Bet';
+      document.getElementById('ctSectionTitle').textContent = `SELECTIONS (${count})`;
       renderClassicTicketLegs(legs, 'pending');
 
       setClassicStatus('pending');
@@ -3763,21 +3728,24 @@
         toWin = Math.max(0, payout - wager);
       }
 
-      const money = (v) => hideAmounts ? '***' : formatMoney(v);
-      const count = legs.length;
-      const pagoBtn = document.getElementById('ctPagoBtn'); if (pagoBtn) pagoBtn.textContent = 'PAGO ANTICIPADO: ' + (pagoAnticipadoOn() ? 'SÍ' : 'NO');
-      const statusTitle = { pending: 'APUESTA CONFIRMADA', won: 'APUESTA GANADA', lost: 'APUESTA PERDIDA', push: 'APUESTA PUSH', cashout: 'CASH OUT' }[status] || 'APUESTA CONFIRMADA';
-      const receipt = String(classicTicketData.id || '').replace(/\D/g, '').slice(-10).padStart(10, '0');
-      const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-      set('ctBankroll', money(appState.bankroll));
-      set('ctPlaced', classicTicketData.placed || '--'); const stEl=document.getElementById('ctState'); if(stEl){stEl.textContent={pending:'Abierto',won:'Ganadora',lost:'No Ganadora',push:'Push',cashout:'Cash Out'}[status]||'Abierto'; stEl.className='dt-state '+(status==='won'?'won':status==='lost'?'lost':'');}
-      set('ctTypeLine', count === 1 ? 'Derecha' : count === 2 ? 'Doble' : count === 3 ? 'Triple' : `Parlay (${count})`);
-      set('ctReceipt', receipt);
-      set('ctSummaryStake', money(wager));
-      set('ctSummaryOdds', appState.oddsFormat === 'american' ? oddsAmer : formatOdd(totalOdd));
-      set('ctSummaryWin', money(payout)); set('ctWinLabel', status === 'pending' ? 'Ganancia' : 'Ingreso');
-      set('ctFootStake', `Total importe apostado: ${money(wager)}`);
-      set('ctPayoutBox', money(payout));
+      const badge = document.getElementById('ctStatusBadge');
+      const badgeText = document.getElementById('ctStatusBadgeText');
+      if (badge) badge.className = `ct-badge ${status}`;
+      if (badgeText) badgeText.textContent = meta.badge;
+
+      document.getElementById('ctParlaySub').textContent = `Total Odds: ${oddsAmer}`;
+      document.getElementById('ctTotalOdds').textContent = oddsAmer;
+      document.getElementById('ctPayoutLabel').textContent = meta.payoutLabel;
+      document.getElementById('ctWager').textContent = hideAmounts ? '***' : formatMoney(wager);
+      document.getElementById('ctToWin').textContent = hideAmounts ? '***' : formatMoney(toWin);
+      document.getElementById('ctPayout').textContent = hideAmounts ? '***' : formatMoney(payout);
+
+      const payoutRow = document.getElementById('ctPayoutRow');
+      if (payoutRow) {
+        payoutRow.classList.remove('pending', 'won', 'cashout', 'lost', 'push');
+        payoutRow.classList.add('ct-row', 'ct-row-payout', status);
+      }
+
       renderClassicTicketLegs(legs, status);
     }
 
@@ -3791,7 +3759,7 @@
         return showToast('Agrega al menos 1 leg para compartir', 'warning');
       }
 
-      const legalText = 'SIMULACIÓN · Boleto de control personal, no es una apuesta real ni un recibo de ninguna casa. +18.';
+      const legalText = 'Simulación visual para proyecto personal / prueba de diseño. No representa una apuesta real ni promueve el juego. +18.';
       let legalEl = el.querySelector('.ct-legal');
       if (!legalEl) {
         legalEl = document.createElement('div');
@@ -3833,7 +3801,7 @@
 
       try {
         const canvas = await html2canvas(clone, {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: '#0A0A0A',
           scale: 2,
           useCORS: true,
           scrollX: 0,
