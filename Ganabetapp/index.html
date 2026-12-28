@@ -883,6 +883,11 @@
           <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">6.ª API · Bzzoiro Token (Predicciones IA)</label>
           <input id="inputBzzoiroKey" type="text" class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
         </div>
+        <div>
+          <label class="block font-display uppercase text-xs font-bold text-[#A1A1AA] mb-1">7.ª API · Thor Key (Contexto props NBA)</label>
+          <input id="inputThorKey" type="text" placeholder="thor_..." class="w-full rounded-xl bg-[#0A0A0A] border border-[#26262A] px-3 py-2 text-xs font-mono-num text-[#FAFAFA]" />
+          <div class="mt-1 text-[10px] font-mono-num text-[#A1A1AA]">Sandbox 1,000 req/día · hit rates, minutos, usage y lesiones</div>
+        </div>
       </div>
       <div class="px-4 py-3 border-t border-[#26262A] flex justify-end gap-2">
         <button type="button" onclick="closeApiModal()" class="px-4 py-2 rounded-xl bg-[#1C1C1F] border border-[#26262A] text-xs font-display uppercase font-bold text-[#A1A1AA]">Cancelar</button>
@@ -1031,7 +1036,8 @@
       sportapi: '',
       footballcharts: 'fc_suFKnaKMzQTws9bPlJDT7pFldLJ6hbJz',
       propline: '',
-      bzzoiro: '85266f193d8d9fd483e711df8120fde586b619c5'
+      bzzoiro: '85266f193d8d9fd483e711df8120fde586b619c5',
+      thor: ''
     };
 
     const SPORT_LABELS = {
@@ -1114,6 +1120,10 @@
     let proplineCornersMap = {}; // matchId -> {line, over, under}
     let pitchApiHtmlMap = {};
     let pitchCornersHtmlMap = {};
+    let thorHtmlMap = {};
+    let thorDataMap = {}; // matchId -> {market, players:[...]} contexto Thor ya filtrado
+    let thorMarketMap = {}; // matchId -> mercado Thor elegido
+    let proplinePropsMap = {}; // matchId -> [{market,player,side,line,odd}] props reales PropLine
 
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -1285,6 +1295,7 @@
       setV('inputFootballChartsKey', apiKeys.footballcharts);
       setV('inputPropLineKey', apiKeys.propline);
       setV('inputBzzoiroKey', apiKeys.bzzoiro);
+      setV('inputThorKey', apiKeys.thor);
       document.getElementById('apiModal').classList.remove('hidden');
     }
     function closeApiModal() { document.getElementById('apiModal').classList.add('hidden'); }
@@ -1296,6 +1307,7 @@
       apiKeys.footballcharts = getV('inputFootballChartsKey');
       apiKeys.propline = getV('inputPropLineKey');
       apiKeys.bzzoiro = getV('inputBzzoiroKey');
+      apiKeys.thor = getV('inputThorKey');
       localStorage.setItem(KEYS_STORAGE, JSON.stringify(apiKeys));
       closeApiModal();
       showToast('Claves guardadas', 'success');
@@ -1716,6 +1728,11 @@
           if (sH + spreadLine > sA) covH++;
         }
         const ph = wH / N, pa = wA / N, pOv = ov / N, pUn = un / N, pCovH = covH / N, pCovA = 1 - pCovH;
+        // Mezcla ML: Monte Carlo 50% + mercado sin vig 50% (bh/ba solo existían en la rama fútbol)
+        const nvDen = (m.ml?.homeOdd ? 1 / m.ml.homeOdd : 0) + (m.ml?.awayOdd ? 1 / m.ml.awayOdd : 0);
+        const nvH = nvDen > 0 && m.ml?.homeOdd ? (1 / m.ml.homeOdd) / nvDen : ph;
+        const nvA = nvDen > 0 && m.ml?.awayOdd ? (1 / m.ml.awayOdd) / nvDen : pa;
+        const bh = (ph + nvH) / 2, ba = (pa + nvA) / 2;
         const hSpTxt = spreadLine > 0 ? `+${spreadLine}` : `${spreadLine}`;
         const aSpTxt = spreadLine > 0 ? `-${spreadLine}` : `+${Math.abs(spreadLine)}`;
         mcHtmlMap[matchId] = `
@@ -2141,6 +2158,23 @@
         };
         const sections = [];
         const seenKeys = new Set();
+        // Guardar props reales para cruzar con Thor (mejor momio por jugador/lado/línea)
+        const propMarketMap = { player_points: 'points', player_rebounds: 'rebounds', player_assists: 'assists', player_threes: 'threes_made', player_three_pointers_made: 'threes_made' };
+        const storedProps = [];
+        allMkts.forEach(mk => {
+          const thorMkt = propMarketMap[String(mk.key || '').toLowerCase()];
+          if (!thorMkt) return;
+          (mk.outcomes || []).forEach(o => {
+            const player = String(o.description || '').trim();
+            const side = /over/i.test(o.name || '') ? 'over' : /under/i.test(o.name || '') ? 'under' : null;
+            const line = Number(o.point), odd = normPropOdd(o.price);
+            if (!player || !side || !Number.isFinite(line) || !(odd > 1)) return;
+            const prev = storedProps.find(x => x.market === thorMkt && x.player === player && x.side === side && x.line === line);
+            if (prev) { if (odd > prev.odd) prev.odd = odd; }
+            else storedProps.push({ market: thorMkt, player, side, line, odd });
+          });
+        });
+        if (storedProps.length) proplinePropsMap[matchId] = storedProps;
         allMkts.forEach(mk => {
           const mkKey = mk.key || 'mercado';
           if (seenKeys.has(mkKey) || sections.length >= 6) return;
@@ -2172,7 +2206,155 @@
       } catch (err) {
         proplineHtmlMap[matchId] = `<span class="text-[#EF4444]">Error al cargar props: ${err.message}</span>`;
       }
+      if (thorDataMap[matchId]) renderThorBlock(matchId);
       renderMatches();
+    }
+
+
+    // ==================== THOR (CONTEXTO PROPS NBA) ====================
+    // Thor no es feed de momios: aporta contexto (hit rate vs cierre consenso,
+    // minutos, usage, lesión). El EV solo aparece si PropLine ya entregó la
+    // línea/momio real de ese jugador y mercado; sin línea no se inventa EV.
+    const THOR_MARKET_LABELS = { points: 'Puntos', rebounds: 'Rebotes', assists: 'Asistencias', threes_made: 'Triples' };
+    function thorNormCdf(z) {
+      const t = 1 / (1 + 0.2316419 * Math.abs(z));
+      const d = 0.3989423 * Math.exp(-z * z / 2);
+      const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+      return z > 0 ? 1 - p : p;
+    }
+    // Probabilidad Over/Under de una prop: normal (media L10, sd Thor) o Poisson si falta sd.
+    // Línea entera: el push se separa, nunca cuenta como acierto.
+    function thorPropProb(mean, sd, line, side) {
+      const m = Number(mean), L = Number(line);
+      if (!Number.isFinite(m) || m <= 0 || !Number.isFinite(L)) return null;
+      let cdf; // P(X <= x)
+      let method;
+      if (Number(sd) > 0) { method = 'normal L10±sd'; cdf = x => thorNormCdf((x - m) / Number(sd)); }
+      else {
+        method = 'Poisson L10';
+        cdf = x => { let term = Math.exp(-m), sum = term; for (let k = 1; k <= Math.floor(x); k++) { term *= m / k; sum += term; } return Math.min(1, sum); };
+      }
+      const isWhole = Number.isInteger(L);
+      const pUnderEq = cdf(isWhole ? L - 0.5 : L); // continuo: P(X<L) aprox; discreto sin sd: P(X<=L-1) si entera
+      const push = isWhole ? Math.max(0, cdf(L + 0.5) - pUnderEq) : 0;
+      const over = Math.max(0, 1 - pUnderEq - push);
+      const under = Math.max(0, pUnderEq);
+      const win = side === 'over' ? over : under;
+      const lose = Math.max(0, 1 - win - push);
+      return { win, push, lose, method };
+    }
+    function thorPropEv(player, prop) {
+      if (!player || !prop || !(prop.odd > 1)) return null;
+      const pr = thorPropProb(player.l10, player.sd, prop.line, prop.side);
+      if (!pr) return null;
+      return { ...pr, ev: (pr.win * (prop.odd - 1) - pr.lose) * 100, prop };
+    }
+    function thorTrimPlayer(p) {
+      const hr = p.hit_rates?.last_10 || {};
+      return {
+        name: p.name, team_id: p.team_id, home: !!p.home, back_to_back: !!p.back_to_back,
+        l5: p.l5, l10: p.l10, l20: p.l20, sd: p.sd, minutes_l5: p.minutes_l5,
+        usage_l10: p.usage_l10, opponent_rank: p.opponent_rank, injury: p.injury || null,
+        hit10: (hr.overs !== undefined) ? { overs: hr.overs, unders: hr.unders, games: hr.games } : null
+      };
+    }
+    function thorCacheGet(key, maxAgeMs) {
+      try {
+        const raw = localStorage.getItem(CACHE_PREFIX + key);
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (!obj || Date.now() - obj.ts > maxAgeMs) return null;
+        return obj.data;
+      } catch (e) { return null; }
+    }
+    function thorCacheSet(key, data) {
+      try {
+        // Caché ligera y acotada: fuera Thor de otros días antes de guardar
+        Object.keys(localStorage).forEach(k => {
+          if (k.startsWith(CACHE_PREFIX + 'thor_scanner_') && k !== CACHE_PREFIX + key) localStorage.removeItem(k);
+        });
+        localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data }));
+      } catch (e) { /* caché prescindible: si no cabe, se sigue en memoria */ }
+    }
+    async function thorFetch(path) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const res = await fetch(`https://thor-api.com${path}`, { headers: { 'X-API-Key': apiKeys.thor }, signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        return Array.isArray(json) ? json : (json.data || []);
+      } finally { clearTimeout(timer); }
+    }
+    async function loadThorForMatch(matchId, marketArg) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return;
+      if (!apiKeys.thor) { openApiModal(); return showToast('Pega tu llave de Thor en APIS (7.ª API)', 'warning'); }
+      const market = marketArg || thorMarketMap[matchId] || 'points';
+      thorMarketMap[matchId] = market;
+      thorHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Consultando Thor (${THOR_MARKET_LABELS[market]})...</span>`;
+      renderMatches();
+      try {
+        // Fecha del slate en hora del Este, como la define Thor
+        const base = m.commenceTime ? new Date(m.commenceTime) : new Date();
+        const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(base);
+        let teams = thorCacheGet('thor_teams', 30 * 24 * 3600 * 1000);
+        if (!teams) {
+          teams = (await thorFetch('/v1/nba/teams')).map(t => ({ id: t.id, name: t.name, abbreviation: t.abbreviation }));
+          thorCacheSet('thor_teams', teams);
+        }
+        const cacheKey = `thor_scanner_${dateStr}_${market}`;
+        let players = thorCacheGet(cacheKey, 6 * 3600 * 1000);
+        if (!players) {
+          players = (await thorFetch(`/v1/nba/scanner?market=${market}&date=${dateStr}`)).map(thorTrimPlayer);
+          thorCacheSet(cacheKey, players);
+        }
+        const teamName = id => teams.find(t => t.id === id)?.name || '';
+        const teamAbbr = id => teams.find(t => t.id === id)?.abbreviation || '';
+        const mine = players
+          .filter(p => teamNamesMatch(teamName(p.team_id), m.home) || teamNamesMatch(teamName(p.team_id), m.away))
+          .map(p => ({ ...p, teamAbbr: teamAbbr(p.team_id) }))
+          .sort((a, b) => (Number(b.l10) || 0) - (Number(a.l10) || 0))
+          .slice(0, 8);
+        thorDataMap[matchId] = { market, players: mine };
+        renderThorBlock(matchId);
+      } catch (err) {
+        thorHtmlMap[matchId] = `<span class="text-[#EF4444]">Error Thor: ${err.name === 'AbortError' ? 'tiempo de espera agotado' : err.message}. Sin datos de Thor no se muestra contexto.</span>`;
+      }
+      renderMatches();
+    }
+    function renderThorBlock(matchId) {
+      const d = thorDataMap[matchId];
+      if (!d) return;
+      if (!d.players.length) {
+        thorHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Thor no devolvió jugadores de estos equipos en ${THOR_MARKET_LABELS[d.market]} para esta fecha.</span>`;
+        return;
+      }
+      const props = (proplinePropsMap[matchId] || []).filter(x => x.market === d.market);
+      const rows = d.players.map(p => {
+        const badges = [
+          p.injury ? `<span class="px-1 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#EF4444] text-[9px] font-bold">${p.injury}</span>` : '',
+          p.back_to_back ? `<span class="px-1 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[#F59E0B] text-[9px] font-bold">B2B</span>` : ''
+        ].join(' ');
+        const hit = p.hit10 ? `Hit L10 ${p.hit10.overs}/${p.hit10.games}` : 'Hit L10 --';
+        const ctx = `L10 ${Number(p.l10).toFixed(1)} · ${hit} · Min ${p.minutes_l5 ?? '--'} · Uso ${p.usage_l10 ?? '--'}% · Def rival #${p.opponent_rank ?? '--'}`;
+        let evHtml = '';
+        const mine = props.filter(x => teamNamesMatch(x.player, p.name));
+        if (mine.length && !/out/i.test(p.injury || '')) {
+          const best = mine.map(x => thorPropEv(p, x)).filter(Boolean).sort((a, b) => b.ev - a.ev)[0];
+          if (best) {
+            const col = best.ev >= 3 ? '#10B981' : best.ev >= 0 ? '#F59E0B' : '#A1A1AA';
+            evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(${best.method}, solo contexto)</span></div>`;
+          }
+        } else if (!props.length) {
+          evHtml = `<div class="text-[10px] text-[#A1A1AA]">Sin línea PropLine cargada: contexto sin EV.</div>`;
+        }
+        return `<div class="py-1 border-b border-[#26262A]/60 last:border-0">
+          <div class="flex flex-wrap items-center gap-x-2"><strong class="text-[#FAFAFA]">${p.name}</strong><span class="text-[#A1A1AA] font-mono-num text-[10px]">${p.teamAbbr || ''}</span>${badges}</div>
+          <div class="font-mono-num text-[10px] text-[#A1A1AA]">${ctx}</div>${evHtml}
+        </div>`;
+      }).join('');
+      thorHtmlMap[matchId] = `<div><div class="font-mono-num text-[10px] font-bold text-[#A855F7]">Thor · ${THOR_MARKET_LABELS[d.market]} · top por promedio L10</div>${rows}</div>`;
     }
 
     function addCornerPick(matchId, side) {
@@ -2725,6 +2907,18 @@
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-col gap-2"><div class="w-full">${mcHtmlMap[m.id] || `<span class="text-[11px] text-[#A1A1AA]">Simulación Monte Carlo (2,000 corridas)</span>`}</div><button type="button" onclick="runMonteCarloForMatch('${m.id}')" class="self-end px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition">Simular MC</button></div>
                 ${!isBasket ? `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${bzzoiroHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Predicciones IA Bzzoiro (≥80%) y córners esperados</span>`}</div><button type="button" onclick="loadBzzoiroForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#F59E0B] transition shrink-0">Ver IA Bzzoiro</button></div>` : ''}
                 <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${proplineHtmlMap[m.id] || `<span class="text-[#A1A1AA]">${isBasket ? 'Player Props y más mercados NBA (PropLine)' : 'Momios reales de Córners y BTTS (PropLine)'}</span>`}</div><button type="button" onclick="loadPropLineForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Cargar PropLine</button></div>
+                ${isBasket ? `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">Contexto props NBA (Thor)</span>
+                    <div class="flex items-center gap-1.5">
+                      <select id="thorMarket_${m.id}" onchange="loadThorForMatch('${m.id}', this.value)" class="rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1 text-[11px] font-semibold text-[#FAFAFA]">
+                        ${[['points','Puntos'],['rebounds','Rebotes'],['assists','Asistencias'],['threes_made','Triples']].map(([v,l]) => `<option value="${v}" ${(thorMarketMap[m.id] || 'points') === v ? 'selected' : ''}>${l}</option>`).join('')}
+                      </select>
+                      <button type="button" onclick="loadThorForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#A855F7]/15 border border-[#A855F7]/40 hover:bg-[#A855F7]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#A855F7] transition">Cargar Thor</button>
+                    </div>
+                  </div>
+                  <div class="text-[11px]">${thorHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Hit rate vs cierre, minutos, usage y lesión por jugador. EV solo si PropLine ya cargó la línea real.</span>`}</div>
+                </div>` : ''}
                 ${!isBasket ? `<div id="pitchApiBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchApiHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Stats avanzados, xG y resumen de tiros (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Ver PitchAPI</button></div>` : ''}
                 ${!isBasket ? `<div id="pitchCornersBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchCornersHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Proyección y líneas de córners (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiCorners('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Córners PitchAPI</button></div>` : ''}
               </div>
