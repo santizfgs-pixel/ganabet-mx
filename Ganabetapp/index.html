@@ -2178,12 +2178,19 @@
           if (!thorMkt) return;
           (mk.outcomes || []).forEach(o => {
             const player = String(o.description || '').trim();
-            const side = /over/i.test(o.name || '') ? 'over' : /under/i.test(o.name || '') ? 'under' : null;
-            const line = Number(o.point), odd = normPropOdd(o.price);
+            let side = /over/i.test(o.name || '') ? 'over' : /under/i.test(o.name || '') ? 'under' : null;
+            let line = Number(o.point);
+            let milestone = false;
+            if (!side) {
+              // Escalera de hitos PropLine: "16+ Points" sin point = Over 15.5
+              const mm = String(o.name || '').trim().match(/^(\d+(?:\.\d+)?)\s*\+/);
+              if (mm) { side = 'over'; line = Number(mm[1]) - 0.5; milestone = true; }
+            }
+            const odd = normPropOdd(o.price);
             if (!player || !side || !Number.isFinite(line) || !(odd > 1)) return;
-            const prev = storedProps.find(x => x.market === thorMkt && x.player === player && x.side === side && x.line === line);
+            const prev = storedProps.find(x => x.market === thorMkt && x.player === player && x.side === side && x.line === line && !!x.milestone === milestone);
             if (prev) { if (odd > prev.odd) prev.odd = odd; }
-            else storedProps.push({ market: thorMkt, player, side, line, odd });
+            else storedProps.push({ market: thorMkt, player, side, line, odd, milestone });
           });
         });
         proplinePropsTriedMap[matchId] = true;
@@ -2262,6 +2269,29 @@
       const pr = thorPropProb(player.l10, player.sd, prop.line, prop.side);
       if (!pr) return null;
       return { ...pr, ev: (pr.win * (prop.odd - 1) - pr.lose) * 100, prop };
+    }
+    // Línea principal PropLine para el contexto Thor: NUNCA la de mayor EV de la
+    // escalera (eso elige extremos @10/@50 con EV absurdos). Se prefiere la línea
+    // más cercana al promedio L10 con momio razonable (implícita cerca de 50%).
+    // Momios >3.00 quedan fuera del EV informativo; si la única línea está lejos
+    // del promedio (>1 sd), se marca no comparable y se suprime el EV.
+    function thorSelectProp(player, props) {
+      const l10 = Number(player?.l10);
+      if (!Number.isFinite(l10) || !props?.length) return null;
+      const sd = Number(player.sd) > 0 ? Number(player.sd) : Math.max(1, l10 * 0.35);
+      const scored = props
+        .filter(x => x.odd > 1 && Number.isFinite(Number(x.line)))
+        .map(x => ({
+          prop: x,
+          dist: Math.abs(Number(x.line) - l10),
+          score: Math.abs(Number(x.line) - l10) / sd + Math.abs(Math.log(x.odd / 1.90))
+        }))
+        .sort((a, b) => a.score - b.score);
+      if (!scored.length) return null;
+      const reasonable = scored.filter(s => s.prop.odd <= 3.00);
+      const pick = reasonable[0] || scored[0];
+      const comparable = reasonable.length > 0 && pick.dist <= sd;
+      return { ...pick, comparable };
     }
     function thorTrimPlayer(p) {
       const hr = p.hit_rates?.last_10 || {};
@@ -2355,10 +2385,13 @@
         let evHtml = '';
         const mine = props.filter(x => teamNamesMatch(x.player, p.name));
         if (mine.length && !/out/i.test(p.injury || '')) {
-          const best = mine.map(x => thorPropEv(p, x)).filter(Boolean).sort((a, b) => b.ev - a.ev)[0];
+          const sel = thorSelectProp(p, mine);
+          const best = sel && sel.comparable ? thorPropEv(p, sel.prop) : null;
           if (best) {
             const col = best.ev >= 3 ? '#10B981' : best.ev >= 0 ? '#F59E0B' : '#A1A1AA';
-            evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(${best.method}, solo contexto)</span></div>`;
+            evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.milestone ? 'hito ' : ''}${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(línea principal, ${best.method}, solo contexto)</span></div>`;
+          } else if (sel) {
+            evHtml = `<div class="text-[10px] text-[#F59E0B]">PropLine ${sel.prop.side === 'over' ? 'Over' : 'Under'} ${sel.prop.line} @${formatOdd(sel.prop.odd)}: línea alejada del promedio L10, no comparable, sin EV.</div>`;
           }
         } else if (!props.length) {
           evHtml = proplinePropsTriedMap[matchId]
