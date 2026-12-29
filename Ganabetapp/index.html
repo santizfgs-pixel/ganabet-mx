@@ -2138,6 +2138,55 @@
     function proplinePropEscape(v) {
       return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+    // Identidad de jugador PropLine: cada libro nombra a su manera
+    // ("Ayo Dosunmu" / "Ayo Dosunmu (MIN)", "Cam" / "Cameron Johnson",
+    // "Derrick Jones" / "Derrick Jones Jr."). Se fusionan solo variantes
+    // obvias del mismo nombre base; se conserva el nombre más completo.
+    function propPlayerCleanName(raw) {
+      return String(raw || '').replace(/\s*\([^)]*\)\s*$/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function propPlayerKey(raw) {
+      const alias = { cam: 'cameron' };
+      const toks = propPlayerCleanName(raw).toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/).filter(Boolean)
+        .filter(t => !['jr', 'sr', 'ii', 'iii', 'iv'].includes(t));
+      if (toks.length) toks[0] = alias[toks[0]] || toks[0];
+      return toks.join(' ');
+    }
+    function propPlayerDisplayScore(name) {
+      const clean = propPlayerCleanName(name);
+      const first = clean.split(/\s+/)[0] || '';
+      // Nombre más completo: largo total + primer nombre desarrollado (Cameron > Cam)
+      return clean.length + Math.min(first.length, 10);
+    }
+    function propPlayersMatch(a, b) {
+      const ka = propPlayerKey(a), kb = propPlayerKey(b);
+      return !!ka && ka === kb;
+    }
+    // Línea principal de un mercado de jugador: par Over+Under del mismo
+    // libro con momios balanceados (ambos 1.50-2.60). Si varios libros traen
+    // pares balanceados en líneas distintas, manda la línea consenso
+    // (mediana); una alterna suelta @2.00 con contraparte 5.56 no compite.
+    function propPrincipalLine(offers) {
+      const byBookLine = {};
+      (offers || []).forEach(o => {
+        if (o.milestone || !Number.isFinite(Number(o.line)) || !(o.odd > 1)) return;
+        const k = `${o.book || ''}|${Number(o.line)}`;
+        byBookLine[k] = byBookLine[k] || { line: Number(o.line), book: o.book || '' };
+        const cur = byBookLine[k][o.side];
+        if (!cur || o.odd > cur.odd) byBookLine[k][o.side] = o;
+      });
+      const pairs = Object.values(byBookLine).filter(x => x.over && x.under &&
+        x.over.odd >= 1.50 && x.over.odd <= 2.60 && x.under.odd >= 1.50 && x.under.odd <= 2.60)
+        .map(x => ({ ...x, balance: Math.abs(Math.log(x.over.odd / x.under.odd)) +
+          Math.abs(Math.log(x.over.odd / 1.90)) + Math.abs(Math.log(x.under.odd / 1.90)) }));
+      if (!pairs.length) return null;
+      const lines = pairs.map(x => x.line).sort((a, b) => a - b);
+      const median = lines[Math.floor(lines.length / 2)];
+      pairs.sort((a, b) => Math.abs(a.line - median) - Math.abs(b.line - median) || a.balance - b.balance);
+      return pairs[0];
+    }
     function proplinePropMarketLabel(key) {
       const k = String(key || '').toLowerCase();
       if (k === 'player_points') return 'Puntos por jugador';
@@ -2183,15 +2232,34 @@
           return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
         });
         keys.filter(marketMatches).forEach(mkKey => {
-          const btns = (ui.byPlayer[selected][mkKey] || []).map(o => {
-            const pickLbl = String(o.pickLabel || o.label);
-            const mLbl = String(o.marketLabel || '');
-            return `<button type="button" onclick="togglePick('${matchId}','prop','${pickLbl.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',${o.odd},'${mLbl.replace(/'/g, "\\'")}')" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]">${proplinePropEscape(o.label)} <strong>${formatOdd(o.odd)}</strong></button>`;
+          // Agrupado por línea ascendente; el jugador ya está seleccionado,
+          // no se repite su nombre en cada botón. Principal resaltada.
+          const entries = [...(ui.byPlayer[selected][mkKey] || [])]
+            .sort((a, b) => (a.line ?? a.sortNum) - (b.line ?? b.sortNum) || a.sideRank - b.sideRank);
+          const groups = [];
+          entries.forEach(o => {
+            const gk = o.milestone ? `hito-${o.line}` : `linea-${o.line ?? o.sortNum}`;
+            let g = groups.find(x => x.key === gk);
+            if (!g) { g = { key: gk, line: o.line ?? o.sortNum, milestone: !!o.milestone, items: [] }; groups.push(g); }
+            g.items.push(o);
           });
-          if (btns.length) sections.push(`
+          const rows = groups.map(g => {
+            const isPrincipal = g.items.some(o => o.principal);
+            const btns = g.items.map(o => {
+              const pickLbl = String(o.pickLabel || o.label);
+              const mLbl = String(o.marketLabel || '');
+              const sideTxt = o.milestone ? `${Math.round(g.line + 0.5)}+ hito` : (o.side === 'under' ? 'Under' : 'Over');
+              const bookTxt = o.book ? ` <span class="text-[#A1A1AA]">${proplinePropEscape(String(o.book).slice(0, 18))}</span>` : '';
+              return `<button type="button" title="${proplinePropEscape(o.book || '')}" onclick="togglePick('${matchId}','prop','${pickLbl.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',${o.odd},'${mLbl.replace(/'/g, "\\'")}')" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]${o.principal ? ' border border-[#10B981]/70' : ''}">${sideTxt} <strong>${formatOdd(o.odd)}</strong>${bookTxt}</button>`;
+            }).join('');
+            return `<div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-mono-num text-[10px] font-bold ${isPrincipal ? 'text-[#10B981]' : 'text-[#A1A1AA]'} w-14 shrink-0">${g.milestone ? Math.round(g.line + 0.5) + '+' : g.line}${isPrincipal ? ' ★' : ''}</span>${btns}
+            </div>`;
+          });
+          if (rows.length) sections.push(`
             <div class="space-y-1">
-              <div class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">${proplinePropEscape(proplinePropMarketLabel(mkKey))}</div>
-              <div class="flex flex-wrap gap-1.5">${btns.join('')}</div>
+              <div class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">${proplinePropEscape(proplinePropMarketLabel(mkKey))} · ${proplinePropEscape(selected)} <span class="normal-case font-normal">(★ línea principal)</span></div>
+              <div class="space-y-1">${rows.join('')}</div>
             </div>`);
         });
       }
@@ -2262,7 +2330,7 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const bms = Array.isArray(data.bookmakers) ? data.bookmakers : [];
-        const allMkts = bms.flatMap(b => Array.isArray(b.markets) ? b.markets : []);
+        const allMkts = bms.flatMap(b => (Array.isArray(b.markets) ? b.markets : []).map(mk => ({ ...mk, _book: String(b.title || b.key || b.name || '').trim() })));
         const uniqKeys = [...new Set(allMkts.map(mk => mk.key).filter(Boolean))];
         const normPropOdd = (raw) => {
           const n = Number(raw);
@@ -2286,12 +2354,26 @@
         };
         // Guardar props reales para cruzar con Thor (mejor momio por jugador/lado/línea)
         const propMarketMap = { player_points: 'points', player_rebounds: 'rebounds', player_assists: 'assists', player_threes: 'threes_made', player_three_pointers_made: 'threes_made' };
+        // Nombre canónico por jugador: fusiona variantes entre libros
+        // ("Ayo Dosunmu (MIN)", "Cam/Cameron Johnson", "Jones Jr.").
+        const canonicalPlayer = {};
+        allMkts.forEach(mk => {
+          if (!propMarketMap[String(mk.key || '').toLowerCase()]) return;
+          (mk.outcomes || []).forEach(o => {
+            const raw = String(o.description || '').trim();
+            const key = propPlayerKey(raw);
+            if (!key) return;
+            const clean = propPlayerCleanName(raw);
+            if (!canonicalPlayer[key] || propPlayerDisplayScore(clean) > propPlayerDisplayScore(canonicalPlayer[key])) canonicalPlayer[key] = clean;
+          });
+        });
+        const canonPlayer = raw => canonicalPlayer[propPlayerKey(raw)] || propPlayerCleanName(raw);
         const storedProps = [];
         allMkts.forEach(mk => {
           const thorMkt = propMarketMap[String(mk.key || '').toLowerCase()];
           if (!thorMkt) return;
           (mk.outcomes || []).forEach(o => {
-            const player = String(o.description || '').trim();
+            const player = canonPlayer(String(o.description || '').trim());
             let side = /over/i.test(o.name || '') ? 'over' : /under/i.test(o.name || '') ? 'under' : null;
             let line = Number(o.point);
             let milestone = false;
@@ -2302,9 +2384,10 @@
             }
             const odd = normPropOdd(o.price);
             if (!player || !side || !Number.isFinite(line) || !(odd > 1)) return;
-            const prev = storedProps.find(x => x.market === thorMkt && x.player === player && x.side === side && x.line === line && !!x.milestone === milestone);
+            const book = mk._book || '';
+            const prev = storedProps.find(x => x.market === thorMkt && x.player === player && x.side === side && x.line === line && !!x.milestone === milestone && (x.book || '') === book);
             if (prev) { if (odd > prev.odd) prev.odd = odd; }
-            else storedProps.push({ market: thorMkt, player, side, line, odd, milestone });
+            else storedProps.push({ market: thorMkt, player, side, line, odd, milestone, book });
           });
         });
         proplinePropsTriedMap[matchId] = true;
@@ -2321,8 +2404,8 @@
           (mk.outcomes || []).forEach(o => {
             const nameStr = String(o.name || '').trim();
             const descStr = String(o.description || o.team || '').trim();
-            const player = isPlayerMarket ? descStr : '';
-            const pName = (descStr && descStr.toLowerCase() !== nameStr.toLowerCase()) ? `${descStr} · ` : '';
+            const player = isPlayerMarket ? canonPlayer(descStr) : '';
+            const pName = (!isPlayerMarket && descStr && descStr.toLowerCase() !== nameStr.toLowerCase()) ? `${descStr} · ` : '';
             const pt = (o.point !== undefined && o.point !== null && o.point !== '') ? ` ${o.point}` : '';
             const lbl = `${pName}${nameStr}${pt}`.trim();
             const odd = normPropOdd(o.price);
@@ -2340,12 +2423,17 @@
               else if (/^(over|under)\b/i.test(nameStr)) pickLabel = `${player} · ${marketShort} ${nameStr}${pt}`;
               else pickLabel = `${player} · ${marketShort} ${nameStr}${pt}`;
             }
-            const entry = { label: lbl, pickLabel, marketLabel, odd, sortNum, sideRank: /under/i.test(nameStr) ? 1 : 0 };
+            const side = /over/i.test(nameStr) ? 'over' : /under/i.test(nameStr) ? 'under' : (milestoneMatch ? 'over' : null);
+            const line = milestoneMatch ? Number(milestoneMatch[1]) - 0.5
+              : (o.point !== undefined && o.point !== null && o.point !== '' && Number.isFinite(Number(o.point)) ? Number(o.point) : null);
+            const entry = { label: lbl, pickLabel, marketLabel, odd, sortNum, side, line,
+              milestone: !!milestoneMatch, book: mk._book || '', sideRank: side === 'under' ? 1 : 0 };
             if (isPlayerMarket && player) {
               byPlayer[player] = byPlayer[player] || {};
               byPlayer[player][mkKey] = byPlayer[player][mkKey] || [];
-              const prev = byPlayer[player][mkKey].find(x => x.label === lbl);
-              if (prev) { if (odd > prev.odd) prev.odd = odd; }
+              // Mejor momio por misma línea/lado/hito entre libros fusionados
+              const prev = byPlayer[player][mkKey].find(x => x.side === entry.side && x.line === entry.line && !!x.milestone === entry.milestone);
+              if (prev) { if (odd > prev.odd) { prev.odd = odd; prev.book = entry.book; prev.pickLabel = pickLabel; } }
               else byPlayer[player][mkKey].push(entry);
             } else {
               otherByKey[mkKey] = otherByKey[mkKey] || [];
@@ -2355,8 +2443,12 @@
             }
           });
         });
-        Object.values(byPlayer).forEach(markets => Object.values(markets).forEach(list =>
-          list.sort((a, b) => a.sortNum - b.sortNum || a.sideRank - b.sideRank || a.label.localeCompare(b.label))));
+        Object.entries(byPlayer).forEach(([player, markets]) => Object.entries(markets).forEach(([mkKey, list]) => {
+          const thorMkt = propMarketMap[mkKey];
+          const principal = propPrincipalLine(storedProps.filter(x => x.market === thorMkt && x.player === player));
+          if (principal) list.forEach(o => { o.principal = !o.milestone && o.line === principal.line; });
+          list.sort((a, b) => (a.line ?? a.sortNum) - (b.line ?? b.sortNum) || a.sideRank - b.sideRank);
+        }));
         const players = Object.keys(byPlayer).sort((a, b) =>
           Object.keys(byPlayer[b]).length - Object.keys(byPlayer[a]).length || a.localeCompare(b));
         const otherSections = Object.keys(otherByKey).sort().map(mkKey => {
@@ -2427,19 +2519,47 @@
       const l10 = Number(player?.l10);
       if (!Number.isFinite(l10) || !props?.length) return null;
       const sd = Number(player.sd) > 0 ? Number(player.sd) : Math.max(1, l10 * 0.35);
-      const scored = props
-        .filter(x => x.odd > 1 && Number.isFinite(Number(x.line)))
+      const valid = props.filter(x => x.odd > 1 && Number.isFinite(Number(x.line)));
+      if (!valid.length) return null;
+      // 1) Línea principal real: par Over+Under balanceado del mismo libro.
+      //    Una alterna cercana al L10 (Jokic Over 7.5 @2.00, contraparte
+      //    5.56) NO sustituye a la principal (10.5 @1.67/2.07); si la
+      //    principal queda lejos del L10, no comparable y sin EV.
+      const principal = propPrincipalLine(valid);
+      if (principal) {
+        const atLine = valid.filter(x => !x.milestone && Number(x.line) === principal.line && x.odd <= 3.00);
+        // Mejor momio por lado en la línea principal; lado por mayor EV.
+        const bySide = {};
+        atLine.forEach(x => { if (!bySide[x.side] || x.odd > bySide[x.side].odd) bySide[x.side] = x; });
+        const sides = Object.values(bySide);
+        let pick = sides[0];
+        let bestEv = -Infinity;
+        sides.forEach(x => {
+          const r = thorPropEv(player, x);
+          const ev = r ? r.ev : -Math.abs(Math.log(x.odd / 1.90)) * 100;
+          if (ev > bestEv) { bestEv = ev; pick = x; }
+        });
+        const dist = Math.abs(principal.line - l10);
+        return { prop: pick, dist, score: dist / sd, comparable: dist <= sd,
+          principal: true, principalLine: principal.line,
+          pairedOdds: { over: principal.over.odd, under: principal.under.odd } };
+      }
+      // 2) Sin par balanceado: hitos primero; si tampoco hay, líneas sueltas.
+      //    Nunca por mayor EV: cercanía al L10 + momio cercano a 1.90,
+      //    momios >3.00 fuera, lejos del promedio = no comparable.
+      const milestones = valid.filter(x => x.milestone);
+      const pool = milestones.length ? milestones : valid;
+      const scored = pool
         .map(x => ({
           prop: x,
           dist: Math.abs(Number(x.line) - l10),
           score: Math.abs(Number(x.line) - l10) / sd + Math.abs(Math.log(x.odd / 1.90))
         }))
         .sort((a, b) => a.score - b.score);
-      if (!scored.length) return null;
-      const reasonable = scored.filter(s => s.prop.odd <= 3.00);
+      const reasonable = scored.filter(x => x.prop.odd <= 3.00);
       const pick = reasonable[0] || scored[0];
       const comparable = reasonable.length > 0 && pick.dist <= sd;
-      return { ...pick, comparable };
+      return { ...pick, comparable, principal: false };
     }
     function thorTrimPlayer(p) {
       const hr = p.hit_rates?.last_10 || {};
@@ -2538,7 +2658,7 @@
         const hit = p.hit10 ? `Hit L10 ${p.hit10.overs}/${p.hit10.games}` : 'Hit L10 --';
         const ctx = `L10 ${Number(p.l10).toFixed(1)} · ${hit} · Min ${p.minutes_l5 ?? '--'} · Uso ${p.usage_l10 ?? '--'}% · Def rival #${p.opponent_rank ?? '--'}`;
         let evHtml = '';
-        const mine = props.filter(x => teamNamesMatch(x.player, p.name));
+        const mine = props.filter(x => propPlayersMatch(x.player, p.name));
         if (mine.length && !/out/i.test(p.injury || '')) {
           const sel = thorSelectProp(p, mine);
           const best = sel && sel.comparable ? thorPropEv(p, sel.prop) : null;
@@ -2546,7 +2666,7 @@
             const col = best.ev >= 3 ? '#10B981' : best.ev >= 0 ? '#F59E0B' : '#A1A1AA';
             evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.milestone ? 'hito ' : ''}${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(línea principal, ${best.method}, solo contexto)</span></div>`;
           } else if (sel) {
-            evHtml = `<div class="text-[10px] text-[#F59E0B]">PropLine ${sel.prop.side === 'over' ? 'Over' : 'Under'} ${sel.prop.line} @${formatOdd(sel.prop.odd)}: línea alejada del promedio L10, no comparable, sin EV.</div>`;
+            evHtml = `<div class="text-[10px] text-[#F59E0B]">PropLine línea ${sel.principal ? 'principal ' : ''}${sel.prop.side === 'over' ? 'Over' : 'Under'} ${sel.prop.line} @${formatOdd(sel.prop.odd)}${sel.pairedOdds ? ` (par ${formatOdd(sel.pairedOdds.over)}/${formatOdd(sel.pairedOdds.under)})` : ''}: alejada del promedio L10 ${Number(p.l10).toFixed(1)}, no comparable, sin EV. No se usa una alterna cercana.</div>`;
           }
         } else if (!props.length) {
           evHtml = proplinePropsTriedMap[matchId]
@@ -2584,7 +2704,7 @@
       Object.keys(THOR_MARKET_LABELS).forEach(market => {
         (byMarket?.[market] || []).forEach(p => {
           if (/out/i.test(p.injury || '')) return;
-          const mine = (props || []).filter(x => x.market === market && teamNamesMatch(x.player, p.name));
+          const mine = (props || []).filter(x => x.market === market && propPlayersMatch(x.player, p.name));
           if (!mine.length) return;
           const sel = thorSelectProp(p, mine);
           if (!sel || !sel.comparable || sel.prop.odd > 3.00) return;
@@ -2606,7 +2726,7 @@
       candidates.sort((a, b) => b.ev - a.ev);
       const seen = new Set(), top = [];
       for (const c of candidates) {
-        const key = String(c.player).toLowerCase().trim();
+        const key = propPlayerKey(c.player);
         if (seen.has(key)) continue;
         seen.add(key); top.push(c);
         if (top.length >= 5) break;
