@@ -2164,10 +2164,23 @@
       const ka = propPlayerKey(a), kb = propPlayerKey(b);
       return !!ka && ka === kb;
     }
+    // Libros pick'em (Dabble, DraftKings Pick6, PrizePicks, Underdog): ambos
+    // lados pagan ~2.00 flat, no es precio de mercado comparable. Un par con
+    // ambos lados >=1.99 también es pick'em flat aunque el libro no se nombre.
+    function propIsPickemBook(book) {
+      return /dabble|pick\s?6|prizepicks|underdog/i.test(String(book || ''));
+    }
+    function propPairIsPickem(pair) {
+      return !!pair && (propIsPickemBook(pair.book) ||
+        (pair.over && pair.under && pair.over.odd >= 1.99 && pair.under.odd >= 1.99));
+    }
     // Línea principal de un mercado de jugador: par Over+Under del mismo
-    // libro con momios balanceados (ambos 1.50-2.60). Si varios libros traen
-    // pares balanceados en líneas distintas, manda la línea consenso
-    // (mediana); una alterna suelta @2.00 con contraparte 5.56 no compite.
+    // libro con momios balanceados (ambos 1.50-2.60), excluyendo pares
+    // pick'em flat 2.00/2.00. Si varios libros traen pares balanceados en
+    // líneas distintas, manda la línea consenso (mediana); una alterna
+    // suelta @2.00 con contraparte 5.56 no compite. Si SOLO hay pares
+    // pick'em, se devuelve marcado pickemOnly: sin EV comparable, sin ★
+    // en la lista y fuera de la tarjeta.
     function propPrincipalLine(offers) {
       const byBookLine = {};
       (offers || []).forEach(o => {
@@ -2177,11 +2190,17 @@
         const cur = byBookLine[k][o.side];
         if (!cur || o.odd > cur.odd) byBookLine[k][o.side] = o;
       });
-      const pairs = Object.values(byBookLine).filter(x => x.over && x.under &&
+      const allPairs = Object.values(byBookLine).filter(x => x.over && x.under &&
         x.over.odd >= 1.50 && x.over.odd <= 2.60 && x.under.odd >= 1.50 && x.under.odd <= 2.60)
         .map(x => ({ ...x, balance: Math.abs(Math.log(x.over.odd / x.under.odd)) +
           Math.abs(Math.log(x.over.odd / 1.90)) + Math.abs(Math.log(x.under.odd / 1.90)) }));
-      if (!pairs.length) return null;
+      if (!allPairs.length) return null;
+      const pairs = allPairs.filter(x => !propPairIsPickem(x));
+      if (!pairs.length) {
+        // Solo pick'em flat: se marca para avisar, nunca como principal ★.
+        allPairs.sort((a, b) => a.balance - b.balance);
+        return { ...allPairs[0], pickemOnly: true };
+      }
       const lines = pairs.map(x => x.line).sort((a, b) => a - b);
       const median = lines[Math.floor(lines.length / 2)];
       pairs.sort((a, b) => Math.abs(a.line - median) - Math.abs(b.line - median) || a.balance - b.balance);
@@ -2446,7 +2465,8 @@
         Object.entries(byPlayer).forEach(([player, markets]) => Object.entries(markets).forEach(([mkKey, list]) => {
           const thorMkt = propMarketMap[mkKey];
           const principal = propPrincipalLine(storedProps.filter(x => x.market === thorMkt && x.player === player));
-          if (principal) list.forEach(o => { o.principal = !o.milestone && o.line === principal.line; });
+          // ★ solo en principal comparable; pick'em flat (2.00/2.00) sin ★.
+          if (principal && !principal.pickemOnly) list.forEach(o => { o.principal = !o.milestone && o.line === principal.line && !propIsPickemBook(o.book); });
           list.sort((a, b) => (a.line ?? a.sortNum) - (b.line ?? b.sortNum) || a.sideRank - b.sideRank);
         }));
         const players = Object.keys(byPlayer).sort((a, b) =>
@@ -2504,11 +2524,30 @@
       const lose = Math.max(0, 1 - win - push);
       return { win, push, lose, method };
     }
-    function thorPropEv(player, prop) {
+    // EV informativo MEZCLADO como en fútbol: prob. final = 50% modelo Thor
+    // L10 + 50% casa no-vig del par principal. Solo con L10, un par flat
+    // 2.00/2.00 o un promedio inflado daba EV imposibles (+45%); la mezcla
+    // con el mercado los baja a rango real. Sin par (hito), la casa se
+    // aproxima con la implícita del momio, también conservador.
+    function thorPropEv(player, prop, pairedOdds) {
       if (!player || !prop || !(prop.odd > 1)) return null;
       const pr = thorPropProb(player.l10, player.sd, prop.line, prop.side);
       if (!pr) return null;
-      return { ...pr, ev: (pr.win * (prop.odd - 1) - pr.lose) * 100, prop };
+      let casaWin = null, casaNoVig = false;
+      if (pairedOdds && pairedOdds.over > 1 && pairedOdds.under > 1) {
+        const impOver = 1 / pairedOdds.over, impUnder = 1 / pairedOdds.under;
+        const novig = (prop.side === 'over' ? impOver : impUnder) / (impOver + impUnder);
+        casaWin = novig * (1 - pr.push); // el push del modelo se conserva aparte
+        casaNoVig = true;
+      } else {
+        casaWin = (1 / prop.odd) * (1 - pr.push);
+      }
+      const win = 0.5 * pr.win + 0.5 * casaWin;
+      const lose = Math.max(0, 1 - win - pr.push);
+      return { win, push: pr.push, lose, method: pr.method,
+        modelWin: pr.win, casaWin, casaNoVig,
+        evModel: (pr.win * (prop.odd - 1) - pr.lose) * 100,
+        ev: (win * (prop.odd - 1) - lose) * 100, prop };
     }
     // Línea principal PropLine para el contexto Thor: NUNCA la de mayor EV de la
     // escalera (eso elige extremos @10/@50 con EV absurdos). Se prefiere la línea
@@ -2527,28 +2566,44 @@
       //    principal queda lejos del L10, no comparable y sin EV.
       const principal = propPrincipalLine(valid);
       if (principal) {
-        const atLine = valid.filter(x => !x.milestone && Number(x.line) === principal.line && x.odd <= 3.00);
-        // Mejor momio por lado en la línea principal; lado por mayor EV.
+        const pairedOdds = { over: principal.over.odd, under: principal.under.odd };
+        if (principal.pickemOnly) {
+          // Solo hay línea pick'em flat 2.00/2.00: sin EV comparable y
+          // fuera de la tarjeta; el bloque lo avisa tal cual.
+          return { prop: principal.over, dist: Math.abs(principal.line - l10),
+            score: Math.abs(principal.line - l10) / sd, comparable: false,
+            principal: true, pickem: true, principalLine: principal.line, pairedOdds };
+        }
+        // Mejor momio por lado en la línea principal, sin libros pick'em;
+        // lado por mayor EV mezclado (modelo+casa), no por EV crudo L10.
+        const atLine = valid.filter(x => !x.milestone && Number(x.line) === principal.line && x.odd <= 3.00 && !propIsPickemBook(x.book));
         const bySide = {};
         atLine.forEach(x => { if (!bySide[x.side] || x.odd > bySide[x.side].odd) bySide[x.side] = x; });
         const sides = Object.values(bySide);
         let pick = sides[0];
         let bestEv = -Infinity;
         sides.forEach(x => {
-          const r = thorPropEv(player, x);
+          const r = thorPropEv(player, x, pairedOdds);
           const ev = r ? r.ev : -Math.abs(Math.log(x.odd / 1.90)) * 100;
           if (ev > bestEv) { bestEv = ev; pick = x; }
         });
         const dist = Math.abs(principal.line - l10);
         return { prop: pick, dist, score: dist / sd, comparable: dist <= sd,
-          principal: true, principalLine: principal.line,
-          pairedOdds: { over: principal.over.odd, under: principal.under.odd } };
+          principal: true, principalLine: principal.line, pairedOdds };
       }
       // 2) Sin par balanceado: hitos primero; si tampoco hay, líneas sueltas.
       //    Nunca por mayor EV: cercanía al L10 + momio cercano a 1.90,
       //    momios >3.00 fuera, lejos del promedio = no comparable.
-      const milestones = valid.filter(x => x.milestone);
-      const pool = milestones.length ? milestones : valid;
+      //    Libros pick'em fuera también aquí; si solo hay pick'em, se marca.
+      const nonPickem = valid.filter(x => !propIsPickemBook(x.book));
+      if (!nonPickem.length) {
+        const p0 = valid[0];
+        return { prop: p0, dist: Math.abs(Number(p0.line) - l10),
+          score: Math.abs(Number(p0.line) - l10) / sd, comparable: false,
+          principal: false, pickem: true };
+      }
+      const milestones = nonPickem.filter(x => x.milestone);
+      const pool = milestones.length ? milestones : nonPickem;
       const scored = pool
         .map(x => ({
           prop: x,
@@ -2661,10 +2716,13 @@
         const mine = props.filter(x => propPlayersMatch(x.player, p.name));
         if (mine.length && !/out/i.test(p.injury || '')) {
           const sel = thorSelectProp(p, mine);
-          const best = sel && sel.comparable ? thorPropEv(p, sel.prop) : null;
+          const best = sel && sel.comparable ? thorPropEv(p, sel.prop, sel.pairedOdds) : null;
           if (best) {
-            const col = best.ev >= 3 ? '#10B981' : best.ev >= 0 ? '#F59E0B' : '#A1A1AA';
-            evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.milestone ? 'hito ' : ''}${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(línea principal, ${best.method}, solo contexto)</span></div>`;
+            const revisar = best.ev > 20;
+            const col = revisar ? '#EF4444' : best.ev >= 3 ? '#10B981' : best.ev >= 0 ? '#F59E0B' : '#A1A1AA';
+            evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.milestone ? 'hito ' : ''}${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · mezcla ${(best.win * 100).toFixed(1)}% (modelo ${(best.modelWin * 100).toFixed(1)}% · casa${best.casaNoVig ? ' no-vig' : ''} ${(best.casaWin * 100).toFixed(1)}%)${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%${revisar ? ' · ⚠️ revisar datos: EV &gt;20% no entra a la tarjeta hasta calibrar' : ''} <span class="text-[#A1A1AA]">(línea principal, ${best.method}, solo contexto)</span></div>`;
+          } else if (sel && sel.pickem) {
+            evHtml = `<div class="text-[10px] text-[#F59E0B]">PropLine solo trae línea pick'em ${sel.prop.side === 'over' ? 'Over' : 'Under'} ${sel.prop.line} @${formatOdd(sel.prop.odd)}${sel.pairedOdds ? ` (par ${formatOdd(sel.pairedOdds.over)}/${formatOdd(sel.pairedOdds.under)})` : ''}: sin EV comparable, no entra a la tarjeta.</div>`;
           } else if (sel) {
             evHtml = `<div class="text-[10px] text-[#F59E0B]">PropLine línea ${sel.principal ? 'principal ' : ''}${sel.prop.side === 'over' ? 'Over' : 'Under'} ${sel.prop.line} @${formatOdd(sel.prop.odd)}${sel.pairedOdds ? ` (par ${formatOdd(sel.pairedOdds.over)}/${formatOdd(sel.pairedOdds.under)})` : ''}: alejada del promedio L10 ${Number(p.l10).toFixed(1)}, no comparable, sin EV. No se usa una alterna cercana.</div>`;
           }
@@ -2682,8 +2740,10 @@
     }
 
     // ==================== TARJETA NBA (RADAR EV · NBA PROPS) ====================
-    // Ranking honesto: línea principal v37, comparable, momio <=3.00, sin Out,
-    // EV >= +3%, prob. 35-75% (fuera extremos), máximo 1 pick por jugador, top 5.
+    // Ranking honesto: línea principal comparable (sin pick'em flat),
+    // momio <=3.00, sin Out, EV MEZCLADO modelo+casa entre +3% y +20%
+    // (arriba de +20% = revisar datos, fuera de la tarjeta hasta calibrar),
+    // prob. mezcla 35-75%, máximo 1 pick por jugador, top 5.
     function thorNbaRisk(p, side, lose) {
       const parts = [];
       if (p.back_to_back) parts.push('back-to-back');
@@ -2707,14 +2767,15 @@
           const mine = (props || []).filter(x => x.market === market && propPlayersMatch(x.player, p.name));
           if (!mine.length) return;
           const sel = thorSelectProp(p, mine);
-          if (!sel || !sel.comparable || sel.prop.odd > 3.00) return;
-          const best = thorPropEv(p, sel.prop);
-          if (!best || best.ev < 3 || best.win < 0.35 || best.win > 0.75) return;
+          if (!sel || !sel.comparable || sel.pickem || sel.prop.odd > 3.00) return;
+          const best = thorPropEv(p, sel.prop, sel.pairedOdds);
+          if (!best || best.ev < 3 || best.ev > 20 || best.win < 0.35 || best.win > 0.75) return;
           candidates.push({
             player: p.name, teamAbbr: p.teamAbbr || '', market,
             marketLabel: THOR_MARKET_LABELS[market],
             side: sel.prop.side, line: sel.prop.line, odd: sel.prop.odd,
             milestone: !!sel.prop.milestone, prob: best.win, push: best.push,
+            modelProb: best.modelWin, casaProb: best.casaWin,
             ev: best.ev, method: best.method, l10: Number(p.l10),
             hit10: p.hit10 || null, minutes: p.minutes_l5 ?? null,
             usage: p.usage_l10 ?? null, opponentRank: p.opponent_rank ?? null,
@@ -2748,7 +2809,7 @@
       ];
       picks.forEach((c, i) => {
         const hit = c.hit10 ? `Hit L10 ${c.side === 'over' ? c.hit10.overs : c.hit10.unders}/${c.hit10.games} este lado` : 'Hit L10 --';
-        lines.push(`${i + 1}. ${c.player} (${c.teamAbbr}) · ${c.marketLabel} ${c.side === 'over' ? 'Over' : 'Under'} ${c.line} @${Number(c.odd).toFixed(2)} · prob. ${(c.prob * 100).toFixed(1)}% · EV +${c.ev.toFixed(1)}% · ${hit} · Min ${c.minutes ?? '--'}`);
+        lines.push(`${i + 1}. ${c.player} (${c.teamAbbr}) · ${c.marketLabel} ${c.side === 'over' ? 'Over' : 'Under'} ${c.line} @${Number(c.odd).toFixed(2)} · mezcla ${(c.prob * 100).toFixed(1)}% (modelo ${(c.modelProb * 100).toFixed(1)}% · casa ${(c.casaProb * 100).toFixed(1)}%) · EV +${c.ev.toFixed(1)}% · ${hit} · Min ${c.minutes ?? '--'}`);
         lines.push(`   Riesgo: ${c.risk}`);
       });
       if (picks.length < 3) lines.push('', `Solo ${picks.length} opción(es) pasaron los filtros (EV ≥ +3%, línea comparable).`);
@@ -2762,7 +2823,7 @@
         return `<div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px;margin-top:10px">
           <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${i + 1}. ${esc(c.player)} <span style="color:#94A3B8;font-size:12px">${esc(c.teamAbbr)}</span></b><b style="color:#4ADE80;font-size:16px">EV +${c.ev.toFixed(1)}%</b></div>
           <div style="font-size:18px;font-weight:800;color:#7DD3FC;margin-top:2px">${esc(c.marketLabel)} ${c.side === 'over' ? 'Over' : 'Under'} ${esc(c.line)} @ ${Number(c.odd).toFixed(2)}${c.milestone ? ' <span style="font-size:11px;color:#94A3B8">(hito)</span>' : ''}</div>
-          <div style="font-size:12px;color:#CBD5E1;margin-top:3px">Prob. ${(c.prob * 100).toFixed(1)}%${c.push > 0.005 ? ` · push ${(c.push * 100).toFixed(1)}%` : ''} · L10 ${Number(c.l10).toFixed(1)} · ${hit} · Min ${esc(c.minutes ?? '--')}${c.backToBack ? ' · B2B' : ''}</div>
+          <div style="font-size:12px;color:#CBD5E1;margin-top:3px">Mezcla ${(c.prob * 100).toFixed(1)}% (modelo ${(c.modelProb * 100).toFixed(1)}% · casa ${(c.casaProb * 100).toFixed(1)}%)${c.push > 0.005 ? ` · push ${(c.push * 100).toFixed(1)}%` : ''} · L10 ${Number(c.l10).toFixed(1)} · ${hit} · Min ${esc(c.minutes ?? '--')}${c.backToBack ? ' · B2B' : ''}</div>
           <div style="height:7px;background:#1E293B;border-radius:99px;overflow:hidden;margin:8px 0 6px"><div style="width:${(c.prob * 100).toFixed(1)}%;height:100%;background:linear-gradient(90deg,#22C55E,#A3E635)"></div></div>
           <div style="font-size:12px;color:#FECDD3">⚠️ Riesgo: ${esc(c.risk)}</div>
         </div>`;
@@ -2770,7 +2831,7 @@
       return `<div style="box-sizing:border-box;width:450px;background:linear-gradient(145deg,#07131F,#0B2233);color:#EEF7FF;border:1px solid #164E63;border-radius:16px;padding:18px;font-family:Arial,Helvetica,sans-serif">
         <div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;color:#7DD3FC"><span>RADAR EV · NBA PROPS</span><span style="color:#F59E0B;font-weight:800">SOLO CONTEXTO</span></div>
         <div style="font-size:21px;font-weight:800;margin:8px 0 2px">${esc(m.home)} vs ${esc(m.away)}</div>
-        <div style="font-size:12px;color:#94A3B8">${esc(nbaCardDateLabel(m, dateStr))} · mejores opciones por EV (línea principal)</div>
+        <div style="font-size:12px;color:#94A3B8">${esc(nbaCardDateLabel(m, dateStr))} · mejores opciones por EV mezclado modelo+casa (línea principal)</div>
         ${rows}
         ${picks.length < 3 ? `<div style="margin-top:10px;font-size:12px;color:#F59E0B">Solo ${picks.length} opción(es) pasaron los filtros (EV ≥ +3%, línea comparable, sin Out).</div>` : ''}
         <div style="margin-top:12px;font-size:10px;color:#94A3B8;text-align:center;letter-spacing:.5px">SOLO CONTEXTO · SIN CALIBRAR · +18<br>THOR + PROPLINE</div>
