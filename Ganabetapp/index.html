@@ -1124,6 +1124,7 @@
     let thorDataMap = {}; // matchId -> {market, players:[...]} contexto Thor ya filtrado
     let thorMarketMap = {}; // matchId -> mercado Thor elegido
     let proplinePropsMap = {}; // matchId -> [{market,player,side,line,odd}] props reales PropLine
+    let proplinePropsTriedMap = {}; // matchId -> true si ya se pidieron player props a PropLine
 
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -2134,7 +2135,14 @@
       proplineHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Cargando mercados y player props (${eventId})...</span>`;
       renderMatches();
       try {
-        const res = await fetch(`/api/propline?path=sports/${sportKey}/events/${encodeURIComponent(eventId)}/odds&apiKey=${encodeURIComponent(apiKeys.propline)}`);
+        // Sin markets= PropLine solo devuelve mercados principales (h2h/spreads/totals);
+        // los player props hay que pedirlos explícitamente en la llamada del evento.
+        const propMarkets = 'player_points,player_rebounds,player_assists,player_threes';
+        let res = await fetch(`/api/propline?path=sports/${sportKey}/events/${encodeURIComponent(eventId)}/odds&markets=${propMarkets}&apiKey=${encodeURIComponent(apiKeys.propline)}`);
+        if (!res.ok && (res.status === 400 || res.status === 422)) {
+          // Si el plan/endpoint rechaza la combinación, reintenta un solo mercado.
+          res = await fetch(`/api/propline?path=sports/${sportKey}/events/${encodeURIComponent(eventId)}/odds&markets=player_points&apiKey=${encodeURIComponent(apiKeys.propline)}`);
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const bms = Array.isArray(data.bookmakers) ? data.bookmakers : [];
@@ -2154,6 +2162,10 @@
           if (k.includes('team_total')) return 'Total por equipo';
           if (k.includes('alternate_spreads')) return 'Hándicaps alternativos';
           if (k.includes('alternate_totals')) return 'Totales alternativos';
+          if (k === 'player_points') return 'Puntos por jugador';
+          if (k === 'player_rebounds') return 'Rebotes por jugador';
+          if (k === 'player_assists') return 'Asistencias por jugador';
+          if (k === 'player_threes' || k === 'player_three_pointers_made') return 'Triples por jugador';
           return key.replace(/_/g, ' ').toUpperCase();
         };
         const sections = [];
@@ -2174,7 +2186,8 @@
             else storedProps.push({ market: thorMkt, player, side, line, odd });
           });
         });
-        if (storedProps.length) proplinePropsMap[matchId] = storedProps;
+        proplinePropsTriedMap[matchId] = true;
+        proplinePropsMap[matchId] = storedProps;
         allMkts.forEach(mk => {
           const mkKey = mk.key || 'mercado';
           if (seenKeys.has(mkKey) || sections.length >= 6) return;
@@ -2201,6 +2214,7 @@
         proplineHtmlMap[matchId] = `
           <div class="space-y-2">
             <div class="text-[#F59E0B] font-mono-num text-[10px] font-bold">Props/Mercados (${uniqKeys.length} tipos): ${uniqKeys.slice(0, 8).join(', ')}</div>
+            ${storedProps.length ? '' : '<div class="text-[#F59E0B] text-[10px]">PropLine no devolvió props de jugador en este evento/plan. Se pidieron player_points, player_rebounds, player_assists y player_threes.</div>'}
             ${sections.join('') || '<span class="text-[#A1A1AA] text-[10px]">Sin props disponibles en este momento.</span>'}
           </div>`;
       } catch (err) {
@@ -2347,7 +2361,9 @@
             evHtml = `<div class="font-mono-num text-[10px]" style="color:${col}">PropLine ${best.prop.side === 'over' ? 'Over' : 'Under'} ${best.prop.line} @${formatOdd(best.prop.odd)} · prob. ${(best.win * 100).toFixed(1)}%${best.push > 0.005 ? ` · push ${(best.push * 100).toFixed(1)}%` : ''} · EV ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}% <span class="text-[#A1A1AA]">(${best.method}, solo contexto)</span></div>`;
           }
         } else if (!props.length) {
-          evHtml = `<div class="text-[10px] text-[#A1A1AA]">Sin línea PropLine cargada: contexto sin EV.</div>`;
+          evHtml = proplinePropsTriedMap[matchId]
+            ? `<div class="text-[10px] text-[#F59E0B]">PropLine no devolvió props de jugador en este evento/plan: contexto sin EV.</div>`
+            : `<div class="text-[10px] text-[#A1A1AA]">Sin línea PropLine cargada: contexto sin EV. Presiona Cargar PropLine y Ver Props.</div>`;
         }
         return `<div class="py-1 border-b border-[#26262A]/60 last:border-0">
           <div class="flex flex-wrap items-center gap-x-2"><strong class="text-[#FAFAFA]">${p.name}</strong><span class="text-[#A1A1AA] font-mono-num text-[10px]">${p.teamAbbr || ''}</span>${badges}</div>
