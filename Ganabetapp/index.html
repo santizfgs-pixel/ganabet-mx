@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es" class="dark">
 <head>
@@ -1130,6 +1129,8 @@
     let proplinePropsTriedMap = {}; // matchId -> true si ya se pidieron player props a PropLine
     let proplinePropUiMap = {}; // matchId -> {uniqKeys, players, byPlayer, otherSections} para selector sin nueva llamada
     let proplinePropPlayerMap = {}; // matchId -> jugador PropLine seleccionado en la lista de props
+    let proplinePropMarketMap = {}; // matchId -> mercado PropLine filtrado en la lista de props
+    let proplinePropMarketLast = 'player_points'; // último mercado de props usado (default Puntos)
 
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -2145,6 +2146,24 @@
       if (k === 'player_threes' || k === 'player_three_pointers_made') return 'Triples por jugador';
       return String(key || 'mercado').replace(/_/g, ' ').toUpperCase();
     }
+    function proplinePropMarketShort(key) {
+      const k = String(key || '').toLowerCase();
+      if (k === 'player_points' || k === 'points') return 'Puntos';
+      if (k === 'player_rebounds' || k === 'rebounds') return 'Rebotes';
+      if (k === 'player_assists' || k === 'assists') return 'Asistencias';
+      if (k === 'player_threes' || k === 'player_three_pointers_made' || k === 'threes_made' || k === 'threes') return 'Triples';
+      return '';
+    }
+    function pickSelectionLabel(pick) {
+      const sel = String(pick?.selection || '').trim();
+      const ml = String(pick?.marketLabel || '').trim();
+      if (!sel || !ml) return sel;
+      const base = ml.replace(/\s*\(hito\)\s*$/i, '');
+      if (sel.toLowerCase().includes(base.toLowerCase())) return sel;
+      // "Jalen Suggs · Over 17.5" + "Puntos" -> "Jalen Suggs · Puntos Over 17.5"
+      if (sel.includes('·')) return sel.replace('·', `· ${ml}`);
+      return `${ml} · ${sel}`;
+    }
     function renderPropLinePropsHtml(matchId) {
       const ui = proplinePropUiMap[matchId];
       if (!ui) return proplineHtmlMap[matchId] || '';
@@ -2153,16 +2172,22 @@
       if (!players.includes(selected)) selected = players[0] || '';
       proplinePropPlayerMap[matchId] = selected;
       const marketOrder = ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_three_pointers_made'];
+      let marketFilter = proplinePropMarketMap[matchId] || proplinePropMarketLast || 'player_points';
+      proplinePropMarketMap[matchId] = marketFilter;
+      const marketMatches = (mkKey) => marketFilter === 'all' || mkKey === marketFilter ||
+        (marketFilter === 'player_threes' && mkKey === 'player_three_pointers_made');
       const sections = [];
       if (selected && ui.byPlayer[selected]) {
         const keys = Object.keys(ui.byPlayer[selected]).sort((a, b) => {
           const ia = marketOrder.indexOf(a), ib = marketOrder.indexOf(b);
           return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
         });
-        keys.forEach(mkKey => {
-          const btns = (ui.byPlayer[selected][mkKey] || []).map(o =>
-            `<button type="button" onclick="togglePick('${matchId}','prop','${o.label.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',${o.odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]">${proplinePropEscape(o.label)} <strong>${formatOdd(o.odd)}</strong></button>`
-          );
+        keys.filter(marketMatches).forEach(mkKey => {
+          const btns = (ui.byPlayer[selected][mkKey] || []).map(o => {
+            const pickLbl = String(o.pickLabel || o.label);
+            const mLbl = String(o.marketLabel || '');
+            return `<button type="button" onclick="togglePick('${matchId}','prop','${pickLbl.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',${o.odd},'${mLbl.replace(/'/g, "\\'")}')" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[10px]">${proplinePropEscape(o.label)} <strong>${formatOdd(o.odd)}</strong></button>`;
+          });
           if (btns.length) sections.push(`
             <div class="space-y-1">
               <div class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">${proplinePropEscape(proplinePropMarketLabel(mkKey))}</div>
@@ -2174,11 +2199,19 @@
         const count = Object.keys(ui.byPlayer[player] || {}).length;
         return `<option value="${encodeURIComponent(player)}"${player === selected ? ' selected' : ''}>${proplinePropEscape(player)} (${count} mercado${count === 1 ? '' : 's'})</option>`;
       }).join('');
+      const marketOptions = [['all', 'Todos'], ['player_points', 'Puntos'], ['player_rebounds', 'Rebotes'], ['player_assists', 'Asistencias'], ['player_threes', 'Triples']]
+        .map(([v, t]) => `<option value="${v}"${marketFilter === v ? ' selected' : ''}>${t}</option>`).join('');
       const selector = players.length ? `
-        <label class="block space-y-1">
-          <span class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">Jugador (${players.length} en PropLine)</span>
-          <select onchange="selectPropLinePropPlayer('${matchId}', this.value)" class="w-full rounded-lg bg-[#0A0A0A] border border-[#F59E0B]/40 px-2 py-1.5 text-[11px] font-bold text-[#FAFAFA]">${options}</select>
-        </label>` : '';
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="block space-y-1 min-w-0">
+            <span class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">Jugador (${players.length} en PropLine)</span>
+            <select onchange="selectPropLinePropPlayer('${matchId}', this.value)" class="w-full rounded-lg bg-[#0A0A0A] border border-[#F59E0B]/40 px-2 py-1.5 text-[11px] font-bold text-[#FAFAFA]">${options}</select>
+          </label>
+          <label class="block space-y-1 min-w-0">
+            <span class="text-[9px] font-display uppercase font-bold tracking-wider text-[#A1A1AA]">Mercado</span>
+            <select onchange="selectPropLinePropMarket('${matchId}', this.value)" class="w-full rounded-lg bg-[#0A0A0A] border border-[#F59E0B]/40 px-2 py-1.5 text-[11px] font-bold text-[#FAFAFA]">${marketOptions}</select>
+          </label>
+        </div>` : '';
       const onePlayerNote = players.length === 1
         ? '<div class="text-[#F59E0B] text-[10px]">PropLine solo devolvió props de 1 jugador en este evento.</div>'
         : '';
@@ -2191,7 +2224,7 @@
           ${noPropsNote}
           ${sections.join('')}
           ${(ui.otherSections || []).join('')}
-          ${sections.length || (ui.otherSections || []).length ? '' : '<span class="text-[#A1A1AA] text-[10px]">Sin props disponibles en este momento.</span>'}
+          ${sections.length || (ui.otherSections || []).length ? '' : `<span class="text-[#A1A1AA] text-[10px]">${players.length && marketFilter !== 'all' ? 'Este jugador no trae props de ' + proplinePropMarketShort(marketFilter).toLowerCase() + ' en PropLine. Cambia de mercado o elige Todos.' : 'Sin props disponibles en este momento.'}</span>`}
         </div>`;
     }
     function selectPropLinePropPlayer(matchId, encodedPlayer) {
@@ -2200,6 +2233,14 @@
       const ui = proplinePropUiMap[matchId];
       if (!ui || !(ui.players || []).includes(player)) return;
       proplinePropPlayerMap[matchId] = player;
+      proplineHtmlMap[matchId] = renderPropLinePropsHtml(matchId);
+      renderMatches();
+    }
+    function selectPropLinePropMarket(matchId, marketKey) {
+      const allowed = ['all', 'player_points', 'player_rebounds', 'player_assists', 'player_threes'];
+      if (!allowed.includes(marketKey)) return;
+      proplinePropMarketMap[matchId] = marketKey;
+      proplinePropMarketLast = marketKey;
       proplineHtmlMap[matchId] = renderPropLinePropsHtml(matchId);
       renderMatches();
     }
@@ -2290,7 +2331,16 @@
             const sortNum = Number.isFinite(Number(o.point)) && o.point !== undefined && o.point !== null && o.point !== ''
               ? Number(o.point)
               : (numMatch ? Number(numMatch[1]) : 999);
-            const entry = { label: lbl, odd, sortNum, sideRank: /under/i.test(nameStr) ? 1 : 0 };
+            const marketShort = isPlayerMarket ? proplinePropMarketShort(mkKey) : '';
+            const milestoneMatch = nameStr.match(/^(\d+(?:\.\d+)?)\s*\+/);
+            const marketLabel = marketShort ? (milestoneMatch ? `${marketShort} (hito)` : marketShort) : '';
+            let pickLabel = lbl;
+            if (isPlayerMarket && player && marketShort) {
+              if (milestoneMatch) pickLabel = `${player} · ${marketShort} ${milestoneMatch[1]}+ (hito)`;
+              else if (/^(over|under)\b/i.test(nameStr)) pickLabel = `${player} · ${marketShort} ${nameStr}${pt}`;
+              else pickLabel = `${player} · ${marketShort} ${nameStr}${pt}`;
+            }
+            const entry = { label: lbl, pickLabel, marketLabel, odd, sortNum, sideRank: /under/i.test(nameStr) ? 1 : 0 };
             if (isPlayerMarket && player) {
               byPlayer[player] = byPlayer[player] || {};
               byPlayer[player][mkKey] = byPlayer[player][mkKey] || [];
@@ -3273,7 +3323,7 @@
       showToast(`Pick agregado: ${v.label} @ ${v.odd.toFixed(2)}${v.kelly > 0 ? ` · stake Kelly ${formatMoney(stakeValue)}` : ''}`, 'success');
     }
 
-    function togglePick(matchId, type, selection, odd) {
+    function togglePick(matchId, type, selection, odd, marketLabel) {
       const m = loadedMatches.find(x => x.id === matchId);
       if (!m) return;
       const idx = betSlip.findIndex(b => b.matchId === matchId && b.type === type && b.selection === selection);
@@ -3282,7 +3332,7 @@
         betSlip = betSlip.filter(b => b.matchId !== matchId);
         const vMeta = verdictMap[matchId];
         const isVerdictPick = vMeta && vMeta.type === type && vMeta.selection === selection;
-        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, odd: Number(odd) || 1.90, commenceTime: m.commenceTime || null, verdictRating: isVerdictPick ? (vMeta.rating || null) : null, verdictEv: isVerdictPick ? vMeta.ev : null, consensus: isVerdictPick ? (vMeta.consensus || null) : null });
+        betSlip.push({ matchId, event: `${m.home} vs ${m.away}`, league: m.league, type, selection, marketLabel: marketLabel || null, odd: Number(odd) || 1.90, commenceTime: m.commenceTime || null, verdictRating: isVerdictPick ? (vMeta.rating || null) : null, verdictEv: isVerdictPick ? vMeta.ev : null, consensus: isVerdictPick ? (vMeta.consensus || null) : null });
       }
       renderMatches();
       updateBetSlipUI();
@@ -3332,7 +3382,7 @@
           ${betSlip.map((b, i) => `
             <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 text-xs space-y-1.5">
               <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0"><div class="font-semibold text-[#FAFAFA] truncate">${b.selection}</div><div class="text-[11px] text-[#A1A1AA] truncate">${b.event}</div></div>
+                <div class="min-w-0"><div class="font-semibold text-[#FAFAFA] truncate">${pickSelectionLabel(b)}</div><div class="text-[11px] text-[#A1A1AA] truncate">${b.event}</div></div>
                 <button type="button" onclick="betSlip.splice(${i},1);renderMatches();updateBetSlipUI();" class="text-[#EF4444] hover:text-red-400 font-bold text-sm leading-none px-1">&times;</button>
               </div>
               <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#26262A]/60">
@@ -3946,7 +3996,7 @@
                 const pCol = ps === 'won' ? 'text-[#10B981]' : ps === 'lost' ? 'text-[#EF4444]' : ps === 'push' ? 'text-[#3B82F6]' : 'text-[#A1A1AA]';
                 const clv = pickClv(p);
                 const clvHtml = clv === null ? '' : `<div class="text-[10px] font-mono-num ${clv >= 0 ? 'text-[#22D3EE]' : 'text-[#EF4444]'}">Cierre ${formatOdd(p.closingOdd)} · CLV ${clv >= 0 ? '+' : ''}${clv.toFixed(1)}%</div>`;
-                return `<div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0"><div class="min-w-0"><div class="font-semibold text-[#FAFAFA] break-words">- ${p.selection}</div><div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div>${clvHtml}</div><div class="text-right shrink-0"><div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div><div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div></div></div>`;
+                return `<div class="flex items-start justify-between gap-2 pb-2 border-b border-[#26262A]/60 last:border-b-0 last:pb-0"><div class="min-w-0"><div class="font-semibold text-[#FAFAFA] break-words">- ${pickSelectionLabel(p)}</div><div class="text-[11px] text-[#A1A1AA] break-words">${p.event || ''}${p.liveScore ? ` <span class="ml-1 text-[#3B82F6] font-bold whitespace-nowrap inline-block">(${p.liveScore})</span>` : ''}</div>${clvHtml}</div><div class="text-right shrink-0"><div class="font-bold text-[#FAFAFA]">${formatOdd(p.odd || p.odds)}</div><div class="text-[9px] uppercase font-bold ${pCol}">${pLbl}</div></div></div>`;
               }).join('')}</div>
               ${ticketEditMode ? `
                 <div class="tme-panel">
@@ -4045,7 +4095,7 @@
     function exportCSV() {
       const rows = [['id','fecha','estado','stake','cuota','retorno_potencial','cashout','selecciones']];
       (appState.tickets || []).forEach(t => {
-        const picks = (t.picks || []).map(pk => pk.selection || pk.label || '').join(' | ');
+        const picks = (t.picks || []).map(pk => pickSelectionLabel(pk) || pk.label || '').join(' | ');
         rows.push([t.id, t.date || t.createdAt || '', t.status || '', t.stake ?? '', t.totalOdds ?? t.odds ?? '', t.potentialReturn ?? '', t.cashoutValue ?? '', picks]);
       });
       const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
@@ -4478,7 +4528,7 @@
                 <div class="ct-leg-sel">${rawSel}</div>
                 ${voidTagHtml}
                 <div class="ct-leg-event">${l.event || ''}</div>
-                <div class="ct-leg-market">${l.market ? `${l.market} · Main Market` : formatDkLegMarket(rawSel)}</div>
+                <div class="ct-leg-market">${l.marketLabel ? `${l.marketLabel} · Player Prop` : l.market ? `${l.market} · Main Market` : formatDkLegMarket(rawSel)}</div>
               </div>
             </div>
             <div class="text-right shrink-0">
@@ -4498,14 +4548,14 @@
       currentShareTicketId = t.id;
       const picks = t.picks || [];
       const legs = picks.slice(0, 8).map(p => ({
-        selection: String(p.selection || '')
+        selection: pickSelectionLabel(p)
           .replace(/Doble Oport\.\s*/gi, 'Double Chance ')
           .replace(/Empate\s*\(X\)/gi, 'Draw (X)'),
         event: p.event || '',
         odd: Number(p.odd || p.odds) || 1.01,
         pickStatus: p.pickStatus || 'pending',
         liveScore: p.liveScore || '',
-        market: p.market || '',
+        market: p.market || '', marketLabel: p.marketLabel || '',
         pushVoid: Boolean(p.pushVoid)
       }));
       const totalOdd = Number(t.combinedOdd) || legs.reduce((acc, l) => acc * l.odd, 1);
@@ -4551,7 +4601,7 @@
         return showToast('Agrega al menos 1 pick al boleto para ver el Ticket Clásico', 'warning');
       }
       const legs = betSlip.slice(0, 8).map(item => ({
-        selection: item.selection || '',
+        selection: pickSelectionLabel(item), marketLabel: item.marketLabel || '',
         event: item.event || '',
         odd: Number(item.odd) || 1.01,
         pickStatus: 'pending',
