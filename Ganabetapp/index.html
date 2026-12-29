@@ -1123,6 +1123,8 @@
     let thorHtmlMap = {};
     let thorDataMap = {}; // matchId -> {market, players:[...]} contexto Thor ya filtrado
     let thorMarketMap = {}; // matchId -> mercado Thor elegido
+    let thorAllMap = {}; // matchId -> {dateStr, byMarket} 4 mercados Thor para tarjeta NBA
+    let thorCardBusy = false;
     let proplinePropsMap = {}; // matchId -> [{market,player,side,line,odd}] props reales PropLine
     let proplinePropsTriedMap = {}; // matchId -> true si ya se pidieron player props a PropLine
 
@@ -2313,9 +2315,12 @@
     }
     function thorCacheSet(key, data) {
       try {
-        // Caché ligera y acotada: fuera Thor de otros días antes de guardar
-        Object.keys(localStorage).forEach(k => {
-          if (k.startsWith(CACHE_PREFIX + 'thor_scanner_') && k !== CACHE_PREFIX + key) localStorage.removeItem(k);
+        // Caché ligera y acotada: fuera Thor de otros días; se conservan los
+        // 4 mercados del mismo día para que la tarjeta NBA no repita peticiones.
+        const dateOf = k => (k.match(/thor_scanner_(\d{4}-\d{2}-\d{2})_/) || [])[1];
+        const keepDate = dateOf(key);
+        if (keepDate) Object.keys(localStorage).forEach(k => {
+          if (k.startsWith(CACHE_PREFIX + 'thor_scanner_') && dateOf(k) !== keepDate) localStorage.removeItem(k);
         });
         localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data }));
       } catch (e) { /* caché prescindible: si no cabe, se sigue en memoria */ }
@@ -2330,6 +2335,30 @@
         return Array.isArray(json) ? json : (json.data || []);
       } finally { clearTimeout(timer); }
     }
+    async function thorScannerForMatch(m, market) {
+      // Fecha del slate en hora del Este, como la define Thor
+      const base = m.commenceTime ? new Date(m.commenceTime) : new Date();
+      const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(base);
+      let teams = thorCacheGet('thor_teams', 30 * 24 * 3600 * 1000);
+      if (!teams) {
+        teams = (await thorFetch('/v1/nba/teams')).map(t => ({ id: t.id, name: t.name, abbreviation: t.abbreviation }));
+        thorCacheSet('thor_teams', teams);
+      }
+      const cacheKey = `thor_scanner_${dateStr}_${market}`;
+      let players = thorCacheGet(cacheKey, 6 * 3600 * 1000);
+      if (!players) {
+        players = (await thorFetch(`/v1/nba/scanner?market=${market}&date=${dateStr}`)).map(thorTrimPlayer);
+        thorCacheSet(cacheKey, players);
+      }
+      const teamName = id => teams.find(t => t.id === id)?.name || '';
+      const teamAbbr = id => teams.find(t => t.id === id)?.abbreviation || '';
+      const mine = players
+        .filter(p => teamNamesMatch(teamName(p.team_id), m.home) || teamNamesMatch(teamName(p.team_id), m.away))
+        .map(p => ({ ...p, teamAbbr: teamAbbr(p.team_id) }))
+        .sort((a, b) => (Number(b.l10) || 0) - (Number(a.l10) || 0))
+        .slice(0, 8);
+      return { players: mine, dateStr };
+    }
     async function loadThorForMatch(matchId, marketArg) {
       const m = loadedMatches.find(x => x.id === matchId);
       if (!m) return;
@@ -2339,28 +2368,8 @@
       thorHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Consultando Thor (${THOR_MARKET_LABELS[market]})...</span>`;
       renderMatches();
       try {
-        // Fecha del slate en hora del Este, como la define Thor
-        const base = m.commenceTime ? new Date(m.commenceTime) : new Date();
-        const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(base);
-        let teams = thorCacheGet('thor_teams', 30 * 24 * 3600 * 1000);
-        if (!teams) {
-          teams = (await thorFetch('/v1/nba/teams')).map(t => ({ id: t.id, name: t.name, abbreviation: t.abbreviation }));
-          thorCacheSet('thor_teams', teams);
-        }
-        const cacheKey = `thor_scanner_${dateStr}_${market}`;
-        let players = thorCacheGet(cacheKey, 6 * 3600 * 1000);
-        if (!players) {
-          players = (await thorFetch(`/v1/nba/scanner?market=${market}&date=${dateStr}`)).map(thorTrimPlayer);
-          thorCacheSet(cacheKey, players);
-        }
-        const teamName = id => teams.find(t => t.id === id)?.name || '';
-        const teamAbbr = id => teams.find(t => t.id === id)?.abbreviation || '';
-        const mine = players
-          .filter(p => teamNamesMatch(teamName(p.team_id), m.home) || teamNamesMatch(teamName(p.team_id), m.away))
-          .map(p => ({ ...p, teamAbbr: teamAbbr(p.team_id) }))
-          .sort((a, b) => (Number(b.l10) || 0) - (Number(a.l10) || 0))
-          .slice(0, 8);
-        thorDataMap[matchId] = { market, players: mine };
+        const { players } = await thorScannerForMatch(m, market);
+        thorDataMap[matchId] = { market, players };
         renderThorBlock(matchId);
       } catch (err) {
         thorHtmlMap[matchId] = `<span class="text-[#EF4444]">Error Thor: ${err.name === 'AbortError' ? 'tiempo de espera agotado' : err.message}. Sin datos de Thor no se muestra contexto.</span>`;
@@ -2404,6 +2413,178 @@
         </div>`;
       }).join('');
       thorHtmlMap[matchId] = `<div><div class="font-mono-num text-[10px] font-bold text-[#A855F7]">Thor · ${THOR_MARKET_LABELS[d.market]} · top por promedio L10</div>${rows}</div>`;
+    }
+
+    // ==================== TARJETA NBA (RADAR EV · NBA PROPS) ====================
+    // Ranking honesto: línea principal v37, comparable, momio <=3.00, sin Out,
+    // EV >= +3%, prob. 35-75% (fuera extremos), máximo 1 pick por jugador, top 5.
+    function thorNbaRisk(p, side, lose) {
+      const parts = [];
+      if (p.back_to_back) parts.push('back-to-back');
+      if (p.injury && !/out/i.test(p.injury)) parts.push(String(p.injury));
+      const rank = Number(p.opponent_rank);
+      if (Number.isFinite(rank) && rank > 0 && rank <= 10) parts.push(`def. rival #${rank}`);
+      if (p.hit10 && p.hit10.games) {
+        const hits = side === 'over' ? p.hit10.overs : p.hit10.unders;
+        if (hits / p.hit10.games < 0.5) parts.push(`hit L10 bajo (${hits}/${p.hit10.games} este lado)`);
+      }
+      const mins = Number(p.minutes_l5);
+      if (Number.isFinite(mins) && mins > 0 && mins < 24) parts.push(`minutos L5 ${mins}`);
+      parts.push(`prob. de perder ${(lose * 100).toFixed(1)}%`);
+      return parts.join(' · ');
+    }
+    function thorRankNbaProps(byMarket, props) {
+      const candidates = [];
+      Object.keys(THOR_MARKET_LABELS).forEach(market => {
+        (byMarket?.[market] || []).forEach(p => {
+          if (/out/i.test(p.injury || '')) return;
+          const mine = (props || []).filter(x => x.market === market && teamNamesMatch(x.player, p.name));
+          if (!mine.length) return;
+          const sel = thorSelectProp(p, mine);
+          if (!sel || !sel.comparable || sel.prop.odd > 3.00) return;
+          const best = thorPropEv(p, sel.prop);
+          if (!best || best.ev < 3 || best.win < 0.35 || best.win > 0.75) return;
+          candidates.push({
+            player: p.name, teamAbbr: p.teamAbbr || '', market,
+            marketLabel: THOR_MARKET_LABELS[market],
+            side: sel.prop.side, line: sel.prop.line, odd: sel.prop.odd,
+            milestone: !!sel.prop.milestone, prob: best.win, push: best.push,
+            ev: best.ev, method: best.method, l10: Number(p.l10),
+            hit10: p.hit10 || null, minutes: p.minutes_l5 ?? null,
+            usage: p.usage_l10 ?? null, opponentRank: p.opponent_rank ?? null,
+            backToBack: !!p.back_to_back, injury: p.injury || null,
+            risk: thorNbaRisk(p, sel.prop.side, best.lose)
+          });
+        });
+      });
+      candidates.sort((a, b) => b.ev - a.ev);
+      const seen = new Set(), top = [];
+      for (const c of candidates) {
+        const key = String(c.player).toLowerCase().trim();
+        if (seen.has(key)) continue;
+        seen.add(key); top.push(c);
+        if (top.length >= 5) break;
+      }
+      return top;
+    }
+    function nbaCardDateLabel(m, dateStr) {
+      if (m?.commenceTime) {
+        const d = new Date(m.commenceTime);
+        if (!isNaN(d)) return new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }).format(d);
+      }
+      return dateStr || '';
+    }
+    function buildNbaRadarText(m, picks, dateStr) {
+      const lines = [
+        'RADAR EV · NBA PROPS',
+        `${m.home} vs ${m.away} · ${nbaCardDateLabel(m, dateStr)}`,
+        ''
+      ];
+      picks.forEach((c, i) => {
+        const hit = c.hit10 ? `Hit L10 ${c.side === 'over' ? c.hit10.overs : c.hit10.unders}/${c.hit10.games} este lado` : 'Hit L10 --';
+        lines.push(`${i + 1}. ${c.player} (${c.teamAbbr}) · ${c.marketLabel} ${c.side === 'over' ? 'Over' : 'Under'} ${c.line} @${Number(c.odd).toFixed(2)} · prob. ${(c.prob * 100).toFixed(1)}% · EV +${c.ev.toFixed(1)}% · ${hit} · Min ${c.minutes ?? '--'}`);
+        lines.push(`   Riesgo: ${c.risk}`);
+      });
+      if (picks.length < 3) lines.push('', `Solo ${picks.length} opción(es) pasaron los filtros (EV ≥ +3%, línea comparable).`);
+      lines.push('', 'Solo contexto · sin calibrar · +18', 'Fuentes: Thor + PropLine');
+      return lines.join('\n');
+    }
+    function buildNbaRadarCardHtml(m, picks, dateStr) {
+      const esc = escapeRadarHtml;
+      const rows = picks.map((c, i) => {
+        const hit = c.hit10 ? `Hit L10 ${c.side === 'over' ? c.hit10.overs : c.hit10.unders}/${c.hit10.games} este lado` : 'Hit L10 --';
+        return `<div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px;margin-top:10px">
+          <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${i + 1}. ${esc(c.player)} <span style="color:#94A3B8;font-size:12px">${esc(c.teamAbbr)}</span></b><b style="color:#4ADE80;font-size:16px">EV +${c.ev.toFixed(1)}%</b></div>
+          <div style="font-size:18px;font-weight:800;color:#7DD3FC;margin-top:2px">${esc(c.marketLabel)} ${c.side === 'over' ? 'Over' : 'Under'} ${esc(c.line)} @ ${Number(c.odd).toFixed(2)}${c.milestone ? ' <span style="font-size:11px;color:#94A3B8">(hito)</span>' : ''}</div>
+          <div style="font-size:12px;color:#CBD5E1;margin-top:3px">Prob. ${(c.prob * 100).toFixed(1)}%${c.push > 0.005 ? ` · push ${(c.push * 100).toFixed(1)}%` : ''} · L10 ${Number(c.l10).toFixed(1)} · ${hit} · Min ${esc(c.minutes ?? '--')}${c.backToBack ? ' · B2B' : ''}</div>
+          <div style="height:7px;background:#1E293B;border-radius:99px;overflow:hidden;margin:8px 0 6px"><div style="width:${(c.prob * 100).toFixed(1)}%;height:100%;background:linear-gradient(90deg,#22C55E,#A3E635)"></div></div>
+          <div style="font-size:12px;color:#FECDD3">⚠️ Riesgo: ${esc(c.risk)}</div>
+        </div>`;
+      }).join('');
+      return `<div style="box-sizing:border-box;width:450px;background:linear-gradient(145deg,#07131F,#0B2233);color:#EEF7FF;border:1px solid #164E63;border-radius:16px;padding:18px;font-family:Arial,Helvetica,sans-serif">
+        <div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;color:#7DD3FC"><span>RADAR EV · NBA PROPS</span><span style="color:#F59E0B;font-weight:800">SOLO CONTEXTO</span></div>
+        <div style="font-size:21px;font-weight:800;margin:8px 0 2px">${esc(m.home)} vs ${esc(m.away)}</div>
+        <div style="font-size:12px;color:#94A3B8">${esc(nbaCardDateLabel(m, dateStr))} · mejores opciones por EV (línea principal)</div>
+        ${rows}
+        ${picks.length < 3 ? `<div style="margin-top:10px;font-size:12px;color:#F59E0B">Solo ${picks.length} opción(es) pasaron los filtros (EV ≥ +3%, línea comparable, sin Out).</div>` : ''}
+        <div style="margin-top:12px;font-size:10px;color:#94A3B8;text-align:center;letter-spacing:.5px">SOLO CONTEXTO · SIN CALIBRAR · +18<br>THOR + PROPLINE</div>
+      </div>`;
+    }
+    async function thorPrepareNbaCard(matchId) {
+      const m = loadedMatches.find(x => x.id === matchId);
+      if (!m) return null;
+      if (!apiKeys.thor) { openApiModal(); showToast('Pega tu llave de Thor en APIS (7.ª API)', 'warning'); return null; }
+      const props = proplinePropsMap[matchId] || [];
+      if (!props.length) {
+        showToast(proplinePropsTriedMap[matchId]
+          ? 'PropLine no devolvió props de jugador en este evento/plan: sin líneas reales no hay tarjeta'
+          : 'Primero presiona Cargar PropLine y Ver Props para traer las líneas reales', 'warning');
+        return null;
+      }
+      // Asegura los 4 mercados Thor; con caché del día son 0 peticiones nuevas,
+      // sin caché máximo 4 (una por mercado) de las 1,000 diarias.
+      const byMarket = {};
+      let dateStr = '';
+      for (const market of Object.keys(THOR_MARKET_LABELS)) {
+        const r = await thorScannerForMatch(m, market);
+        byMarket[market] = r.players; dateStr = r.dateStr;
+      }
+      thorAllMap[matchId] = { dateStr, byMarket };
+      const picks = thorRankNbaProps(byMarket, props);
+      if (!picks.length) {
+        showToast('Ninguna prop pasó los filtros (EV ≥ +3%, línea comparable, momio ≤3.00, sin Out): no se descarga tarjeta vacía', 'warning');
+        return null;
+      }
+      return { m, picks, dateStr };
+    }
+    async function downloadNbaRadarCard(matchId) {
+      if (thorCardBusy) return;
+      if (typeof html2canvas === 'undefined') return showToast('No se pudo cargar el generador de imagen', 'error');
+      thorCardBusy = true;
+      try {
+        showToast('Preparando tarjeta NBA (4 mercados Thor)...', 'success');
+        const data = await thorPrepareNbaCard(matchId);
+        if (!data) return;
+        const stage = document.createElement('div');
+        stage.style.cssText = 'position:fixed;left:-10000px;top:0;padding:16px;background:#0A0A0A;z-index:-1;pointer-events:none';
+        stage.innerHTML = buildNbaRadarCardHtml(data.m, data.picks, data.dateStr);
+        document.body.appendChild(stage);
+        try {
+          const card = stage.firstElementChild;
+          const canvas = await html2canvas(card, { backgroundColor: '#0A0A0A', scale: 2, useCORS: true, width: card.scrollWidth, height: card.scrollHeight });
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('Error al exportar PNG');
+          const slug = `${data.m.home}-vs-${data.m.away}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `radar-ev-nba-${slug || 'partido'}.png`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          showToast(data.picks.length < 3 ? `Tarjeta NBA descargada (solo ${data.picks.length} opción(es) pasaron filtros)` : 'Tarjeta NBA descargada', 'success');
+        } finally { stage.remove(); }
+      } catch (err) {
+        showToast(`Error al generar tarjeta NBA: ${err.name === 'AbortError' ? 'tiempo de espera agotado' : err.message}`, 'error');
+      } finally { thorCardBusy = false; }
+    }
+    async function copyNbaRadarText(matchId) {
+      if (thorCardBusy) return;
+      thorCardBusy = true;
+      try {
+        const data = await thorPrepareNbaCard(matchId);
+        if (!data) return;
+        const text = buildNbaRadarText(data.m, data.picks, data.dateStr);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (e) {
+          const ta = document.createElement('textarea');
+          ta.value = text; ta.style.cssText = 'position:fixed;left:-10000px;top:0';
+          document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); ta.remove();
+        }
+        showToast('Texto NBA copiado', 'success');
+      } catch (err) {
+        showToast(`Error al copiar texto NBA: ${err.message}`, 'error');
+      } finally { thorCardBusy = false; }
     }
 
     function addCornerPick(matchId, side) {
@@ -2967,6 +3148,11 @@
                     </div>
                   </div>
                   <div class="text-[11px]">${thorHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Hit rate vs cierre, minutos, usage y lesión por jugador. EV solo si PropLine ya cargó la línea real.</span>`}</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="downloadNbaRadarCard('${m.id}')" class="flex-1 px-3 py-1.5 rounded-lg bg-[#0B2233] border border-[#164E63] hover:border-[#22D3EE] text-[10px] font-display uppercase font-bold tracking-wider text-[#7DD3FC] transition">Descargar tarjeta NBA</button>
+                    <button type="button" onclick="copyNbaRadarText('${m.id}')" class="flex-1 px-3 py-1.5 rounded-lg bg-[#141416] border border-[#26262A] hover:border-[#A855F7] text-[10px] font-display uppercase font-bold tracking-wider text-[#D8B4FE] transition">Copiar texto NBA</button>
+                  </div>
+                  <div class="text-[10px] text-[#A1A1AA]">La tarjeta junta los 4 mercados Thor (con caché del día) y exige props de PropLine ya cargadas con Ver Props.</div>
                 </div>` : ''}
                 ${!isBasket ? `<div id="pitchApiBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchApiHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Stats avanzados, xG y resumen de tiros (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Ver PitchAPI</button></div>` : ''}
                 ${!isBasket ? `<div id="pitchCornersBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchCornersHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Proyección y líneas de córners (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiCorners('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Córners PitchAPI</button></div>` : ''}
