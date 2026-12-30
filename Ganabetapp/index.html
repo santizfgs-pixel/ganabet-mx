@@ -1133,6 +1133,22 @@
     let proplinePropPlayerMap = {}; // matchId -> jugador PropLine seleccionado en la lista de props
     let proplinePropMarketMap = {}; // matchId -> mercado PropLine filtrado en la lista de props
     let proplinePropMarketLast = 'player_points'; // último mercado de props usado (default Puntos)
+    // Player props PropLine (Puntos/Rebotes/Asistencias/Triples) son solo
+    // NBA/básquetbol. En fútbol PropLine también devuelve player_assists de
+    // futbolistas, pero ese bloque no debe renderizarse ni pedirse ahí.
+    function isBasketballMatch(m) {
+      if (!m) return false;
+      const sp = String(m.sport || '').toLowerCase();
+      const lg = String(m.league || '').toLowerCase();
+      return sp.includes('basket') || lg.includes('nba');
+    }
+    function clearPropLinePlayerPropsState(matchId) {
+      delete proplinePropsMap[matchId];
+      delete proplinePropsTriedMap[matchId];
+      delete proplinePropUiMap[matchId];
+      delete proplinePropPlayerMap[matchId];
+      delete proplinePropMarketMap[matchId];
+    }
 
     function decimalToAmerican(dec) {
       if (!dec || dec <= 1) return '--';
@@ -2183,12 +2199,12 @@
           }
           if (btns.length > 0) {
             const evId = hit.id || hit.event_id || '';
-            const propsBtn = evId ? `<button type="button" onclick="loadPropLineEventOdds('${m.id}','${sportKey}','${evId}')" class="px-2 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold text-[#F59E0B] transition">+ Props / Más mercados</button>` : '';
+            const propsBtn = (evId && sportKey.startsWith('basketball')) ? `<button type="button" onclick="loadPropLineEventOdds('${m.id}','${sportKey}','${evId}')" class="px-2 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold text-[#F59E0B] transition">+ Props / Más mercados</button>` : '';
             proplineHtmlMap[matchId] = `<div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[#10B981] font-mono-num text-[10px] font-bold">PropLine (${sportKey}) · Momios reales:</span>${propsBtn}</div><div class="flex flex-wrap gap-1.5">${btns.join('')}</div></div>`;
           } else {
             const evId = hit.id || hit.event_id || '';
             const availKeys = [...new Set(allMkts.map(mk => mk.key).filter(Boolean))].join(', ') || Object.keys(hit).slice(0, 6).join(', ');
-            const propsBtn = evId ? ` <button type="button" onclick="loadPropLineEventOdds('${m.id}','${sportKey}','${evId}')" class="ml-1 px-2 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[10px] font-display uppercase font-bold text-[#F59E0B]">Ver Props</button>` : '';
+            const propsBtn = (evId && sportKey.startsWith('basketball')) ? ` <button type="button" onclick="loadPropLineEventOdds('${m.id}','${sportKey}','${evId}')" class="ml-1 px-2 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[10px] font-display uppercase font-bold text-[#F59E0B]">Ver Props</button>` : '';
             proplineHtmlMap[matchId] = `<span class="text-[#10B981]">PropLine conectado (${sportKey}) · Evento encontrado. <span class="text-[#A1A1AA] text-[10px]">Mercados: ${availKeys}</span>${propsBtn}</span>`;
           }
         }
@@ -2298,6 +2314,11 @@
       return `${ml} · ${sel}`;
     }
     function renderPropLinePropsHtml(matchId) {
+      const matchForProps = loadedMatches.find(x => x.id === matchId);
+      if (!isBasketballMatch(matchForProps)) {
+        clearPropLinePlayerPropsState(matchId);
+        return '';
+      }
       const ui = proplinePropUiMap[matchId];
       if (!ui) return proplineHtmlMap[matchId] || '';
       const players = ui.players || [];
@@ -2380,6 +2401,7 @@
         </div>`;
     }
     function selectPropLinePropPlayer(matchId, encodedPlayer) {
+      if (!isBasketballMatch(loadedMatches.find(x => x.id === matchId))) { clearPropLinePlayerPropsState(matchId); return; }
       let player = '';
       try { player = decodeURIComponent(encodedPlayer || ''); } catch (e) { player = String(encodedPlayer || ''); }
       const ui = proplinePropUiMap[matchId];
@@ -2389,6 +2411,7 @@
       renderMatches();
     }
     function selectPropLinePropMarket(matchId, marketKey) {
+      if (!isBasketballMatch(loadedMatches.find(x => x.id === matchId))) { clearPropLinePlayerPropsState(matchId); return; }
       const allowed = ['all', 'player_points', 'player_rebounds', 'player_assists', 'player_threes'];
       if (!allowed.includes(marketKey)) return;
       proplinePropMarketMap[matchId] = marketKey;
@@ -2400,6 +2423,11 @@
     async function loadPropLineEventOdds(matchId, sportKey, eventId) {
       const m = loadedMatches.find(x => x.id === matchId);
       if (!m || !apiKeys.propline) return;
+      if (!isBasketballMatch(m) || !String(sportKey || '').startsWith('basketball')) {
+        // Fútbol: PropLine es solo Corners/BTTS (loadPropLineForMatch).
+        clearPropLinePlayerPropsState(matchId);
+        return;
+      }
       proplineHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Cargando mercados y player props (${eventId})...</span>`;
       renderMatches();
       try {
@@ -3465,6 +3493,13 @@
         const totLine = m.total?.line ?? 2.5;
         const isExpanded = expandedExtraMarkets.has(m.id);
         const isBasket = String(m.sport || '').toLowerCase().includes('basket') || String(m.league || '').toLowerCase().includes('nba');
+        if (!isBasket && proplineHtmlMap[m.id] && /Props\/Mercados|player_(points|rebounds|assists|threes)|Este jugador no trae props/.test(proplineHtmlMap[m.id])) {
+          // Estado de props NBA ya cargado en memoria para un partido de
+          // fútbol (versiones anteriores): se limpia y se vuelve al texto
+          // de Corners/BTTS; al tocar Cargar PropLine se traen esos momios.
+          clearPropLinePlayerPropsState(m.id);
+          delete proplineHtmlMap[m.id];
+        }
         const dc1X = (m.ml?.homeOdd && m.ml?.drawOdd) ? (1 / ((1 / m.ml.homeOdd) + (1 / m.ml.drawOdd))).toFixed(2) : null;
         const dcX2 = (m.ml?.awayOdd && m.ml?.drawOdd) ? (1 / ((1 / m.ml.awayOdd) + (1 / m.ml.drawOdd))).toFixed(2) : null;
 
