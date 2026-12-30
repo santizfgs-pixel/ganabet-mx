@@ -1113,11 +1113,13 @@
     let verdictMap = {}; // matchId -> mejor opción del veredicto
     let radarEvMap = {}; // matchId -> snapshot real para tarjeta RADAR EV
     let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
+    let bzzoiroBttsMap = {}; // matchId -> prob. IA Bzzoiro de Ambos anotan (0-1)
     let pitchProjectedMap = {}; // matchId -> true si ya se proyectó PitchAPI
     let pitchCornersProjMap = {}; // matchId -> {proj, home, away} proyección córners PitchAPI
     let bzzoiroHtmlMap = {};
     let proplineHtmlMap = {};
     let proplineCornersMap = {}; // matchId -> {line, over, under}
+    let proplineBttsMap = {}; // matchId -> {yes, no, book} par BTTS de una misma casa
     let pitchApiHtmlMap = {};
     let pitchCornersHtmlMap = {};
     let thorHtmlMap = {};
@@ -1839,9 +1841,22 @@
         const cDist = []; let termC = Math.exp(-pjC.proj);
         for (let k = 0; k <= 40; k++) { if (k > 0) termC *= pjC.proj / k; cDist.push(termC); }
         const cOverD = lineDist(cDist, plC.line, true), cUnderD = lineDist(cDist, plC.line, false);
-        candidates.push({ label: `Over ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Córners`, prob: cOverD.win, push: cOverD.push, lose: cOverD.lose, odd: plC.over });
-        candidates.push({ label: `Under ${plC.line} córners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Córners`, prob: cUnderD.win, push: cUnderD.push, lose: cUnderD.lose, odd: plC.under });
+        candidates.push({ label: `Over ${plC.line} Corners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Corners`, prob: cOverD.win, push: cOverD.push, lose: cOverD.lose, odd: plC.over });
+        candidates.push({ label: `Under ${plC.line} Corners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Corners`, prob: cUnderD.win, push: cUnderD.push, lose: cUnderD.lose, odd: plC.under });
       }
+      // Ambos anotan (BTTS): compite solo con momios reales Sí/No de PropLine.
+      // Mezcla igual que 1X2: Dixon-Coles + mercado sin vig + IA Bzzoiro si cargó su BTTS.
+      const plB = proplineBttsMap[matchId];
+      const bzBttsRaw = bzzoiroBttsMap[matchId];
+      const bzBtts = (bzBttsRaw !== null && bzBttsRaw !== undefined && isFinite(bzBttsRaw)) ? Math.min(1, Math.max(0, bzBttsRaw)) : null;
+      let nvBttsYes = null, bttsBlendYes = null;
+      if (plB && plB.yes > 1 && plB.no > 1) {
+        nvBttsYes = (1 / plB.yes) / ((1 / plB.yes) + (1 / plB.no));
+        bttsBlendYes = bzBtts !== null ? bttsp * 0.4 + nvBttsYes * 0.4 + bzBtts * 0.2 : (bttsp + nvBttsYes) / 2;
+        candidates.push({ label: 'Ambos anotan: Sí', market: 'Ambos anotan', type: 'btts', selection: 'Ambos anotan: Sí', prob: bttsBlendYes, lose: 1 - bttsBlendYes, odd: plB.yes });
+        candidates.push({ label: 'Ambos anotan: No', market: 'Ambos anotan', type: 'btts', selection: 'Ambos anotan: No', prob: 1 - bttsBlendYes, lose: bttsBlendYes, odd: plB.no });
+      }
+      if (mcProbsMap[matchId]) mcProbsMap[matchId].bttsBlend = bttsBlendYes;
       const ranked = candidates.filter(c => c.odd && c.odd > 1).map(c => ({ ...c, ev: (c.prob * (c.odd - 1) - (c.lose ?? (1 - c.prob - (c.push || 0)))) * 100, kelly: kellyStake(c.prob, c.odd, c.push || 0, c.lose ?? null) }));
       const best = ranked.sort((a, b) => b.ev - a.ev)[0];
       if (best) verdictMap[matchId] = best;
@@ -1858,6 +1873,7 @@
           if (c.selection === 'Doble Oport. 1X') return nvH + nvD;
           if (c.selection === 'Doble Oport. X2') return nvD + nvA;
           if (c.market === 'Goles' && nvOver !== null) return (1 - (c.push || 0)) * (c.label.startsWith('Over') ? nvOver : 1 - nvOver);
+          if (c.market === 'Ambos anotan' && nvBttsYes !== null) return c.selection.endsWith(': Sí') ? nvBttsYes : 1 - nvBttsYes;
           if (c.market === 'Córners' && plC && plC.over && plC.under) {
             const nvC = (1 / plC.over) / ((1 / plC.over) + (1 / plC.under));
             return (1 - (c.push || 0)) * (c.label.startsWith('Over') ? nvC : 1 - nvC);
@@ -1865,7 +1881,9 @@
           return null;
         };
         const iaProbFor = (c) => {
-          if (!bz || !c) return null;
+          if (!c) return null;
+          if (c.market === 'Ambos anotan') return bzBtts === null ? null : (c.selection.endsWith(': Sí') ? bzBtts : 1 - bzBtts);
+          if (!bz) return null;
           if (c.selection === `${m.home} (ML)`) return bz.home;
           if (c.selection === 'Empate (X)') return bz.draw;
           if (c.selection === `${m.away} (ML)`) return bz.away;
@@ -1881,6 +1899,7 @@
           if (c.selection === 'Doble Oport. 1X') return { name: 'Dixon-Coles', prob: ph + pd, lose: pa };
           if (c.selection === 'Doble Oport. X2') return { name: 'Dixon-Coles', prob: pd + pa, lose: ph };
           if (c.market === 'Goles') { const d = c.label.startsWith('Over') ? mOverD : mUnderD; return { name: 'Dixon-Coles', prob: d.win, lose: d.lose }; }
+          if (c.market === 'Ambos anotan') { const yes = c.selection.endsWith(': Sí'); return { name: 'Dixon-Coles', prob: yes ? bttsp : 1 - bttsp, lose: yes ? 1 - bttsp : bttsp }; }
           if (c.market === 'Córners') return { name: 'Modelo córners', prob: c.prob, lose: c.lose ?? (1 - c.prob - (c.push || 0)) };
           return null;
         };
@@ -1892,7 +1911,7 @@
         const iaProbBest = iaProbFor(best);
         if (iaProbBest !== null && iaProbBest !== undefined) consensusSources.push({ name: 'IA', prob: iaProbBest, lose: 1 - iaProbBest });
         const consensus = computeSourceConsensus(consensusSources, best.odd);
-        consensus.label = `Consenso ${consensus.positive}/${consensus.total}` + (iaProbBest === null || iaProbBest === undefined ? (bz ? ' · sin IA aplicable' : ' · sin IA') : '');
+        consensus.label = `Consenso ${consensus.positive}/${consensus.total}` + (iaProbBest === null || iaProbBest === undefined ? ((bz || bzBtts !== null) ? ' · sin IA aplicable' : ' · sin IA') : '');
         consensus.detail = consensus.sources.map(x => `${x.name} ${x.positive ? '✓' : '✗'}`).join(' · ');
         best.consensus = consensus;
         // Mercado trampa solo si es tentador: córners, Over goles o favorito corto.
@@ -1906,12 +1925,13 @@
           .sort((a, b) => a.ev - b.ev)[0] || null;
         const sourcesUsed = ['Dixon-Coles'];
         if (iaProbBest !== null && iaProbBest !== undefined) sourcesUsed.push('Bzzoiro');
-        if (pjC && pjC.proj > 0) sourcesUsed.push('PitchAPI');
+        if (best.market === 'Córners' && pjC && pjC.proj > 0) sourcesUsed.push('PitchAPI');
+        if (best.market === 'Ambos anotan') sourcesUsed.push('PropLine');
         radarEvMap[matchId] = {
           home: m.home, away: m.away, league: m.league || '', rating: rating[0], ratingColor: rating[1],
           best: { ...best }, houseProb: houseProbBest, iaProb: iaProbBest, consensus,
           homeProb: bh, drawProb: bd, awayProb: ba, topScore: topScores[0]?.score || null,
-          o25: o25p, btts: bttsp,
+          o25: o25p, btts: bttsp, bttsBlend: bttsBlendYes,
           cornersProj: (pjC && pjC.proj > 0) ? pjC.proj : null,
           cornersLine: (plC && plC.line) ? plC.line : null,
           sourcesUsed,
@@ -1931,13 +1951,21 @@
       const pushNote = (best && best.push > 0.005) ? ` Ojo: ${(best.push * 100).toFixed(1)}% es push — si cae justo en la línea te regresan el stake, no ganas; el EV ya lo descuenta.` : '';
       const phrase = (!best ? '' : best.ev < 0
         ? 'Ningún mercado paga lo que debería en este partido según el modelo.'
-        : best.market === 'Córners'
+        : best.market === 'Ambos anotan'
+          ? `El modelo ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`
+          : best.market === 'Córners'
           ? `La proyección de córners (${pjC.proj.toFixed(1)}) ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado.`
           : `El modelo ve más valor en ${best.label} de lo que paga la casa: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`) + pushNote;
       const cornersBlock = (plC && plC.line && pjC) ? (() => {
         const cOver = ranked.find(c => c.market === 'Córners' && c.label.startsWith('Over'));
         const trap = cOver && cOver.ev <= -15 ? `<div class="bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-lg px-2.5 py-1.5 text-[11px]"><strong class="text-[#EF4444]">${cOver.label}: evitar</strong>, ventaja estimada <span class="font-mono-num font-bold text-[#EF4444]">${cOver.ev.toFixed(1)}%</span>.</div>` : '';
         return `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Córners proyectados</span><span class="font-mono-num text-sm font-bold">${pjC.proj.toFixed(1)} <span class="text-[10px] text-[#A1A1AA]">(${pjC.home.toFixed(1)} – ${pjC.away.toFixed(1)})</span></span></div>${trap}</div>`;
+      })() : '';
+      const bttsBlock = (plB && plB.yes > 1 && plB.no > 1 && bttsBlendYes !== null) ? (() => {
+        const cYes = ranked.find(c => c.selection === 'Ambos anotan: Sí');
+        const cNo = ranked.find(c => c.selection === 'Ambos anotan: No');
+        const fmtEvB = (c) => c ? `${c.ev >= 0 ? '+' : ''}${c.ev.toFixed(1)}% EV` : '--';
+        return `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Ambos anotan</span><span class="text-[10px] font-mono-num text-[#A1A1AA]">momios PropLine${plB.book ? ' · ' + proplinePropEscape(plB.book) : ''}</span></div><div class="grid grid-cols-2 gap-2 text-center font-mono-num"><button type="button" onclick="togglePick('${matchId}','btts','Ambos anotan: Sí',${plB.yes})" class="odd-cell rounded-lg px-2 py-2"><div class="text-[10px] text-[#A1A1AA] uppercase">Sí · ${(bttsBlendYes*100).toFixed(1)}%</div><div class="text-sm font-bold text-[#06B6D4]">@ ${Number(plB.yes).toFixed(2)}</div><div class="text-[10px] text-[#A1A1AA]">${fmtEvB(cYes)}</div></button><button type="button" onclick="togglePick('${matchId}','btts','Ambos anotan: No',${plB.no})" class="odd-cell rounded-lg px-2 py-2"><div class="text-[10px] text-[#A1A1AA] uppercase">No · ${((1-bttsBlendYes)*100).toFixed(1)}%</div><div class="text-sm font-bold text-[#06B6D4]">@ ${Number(plB.no).toFixed(2)}</div><div class="text-[10px] text-[#A1A1AA]">${fmtEvB(cNo)}</div></button></div></div>`;
       })() : '';
       const verdictHtml = best ? `
         <div class="border-b border-[#26262A] pb-3 space-y-2">
@@ -1963,7 +1991,8 @@
             <div class="bg-[#141416] border border-[#26262A] rounded-lg p-2"><div class="text-[9px] text-[#A1A1AA] uppercase">Ambos anotan</div><div class="text-sm font-bold text-[#06B6D4]">${(bttsp*100).toFixed(1)}%</div></div>
           </div>
         </div>
-        ${cornersBlock}` : '';
+        ${cornersBlock}
+        ${bttsBlock}` : '';
       mcHtmlMap[matchId] = `
         <div class="w-full space-y-3">
           ${verdictHtml}
@@ -2044,6 +2073,9 @@
           const cA = hit.expected_corners_away ?? hit.corners?.away ?? mk.corners?.away ?? '--';
           const cT = hit.expected_corners_total ?? hit.corners?.total ?? mk.corners?.total ?? '--';
           const bzH = toNumPct(pH), bzD = toNumPct(pD), bzA = toNumPct(pA);
+          const bzBttsPct = toNumPct(pBtts);
+          if (bzBttsPct !== null && bzBttsPct >= 0 && bzBttsPct <= 100) bzzoiroBttsMap[matchId] = bzBttsPct / 100;
+          else delete bzzoiroBttsMap[matchId];
           if (bzH !== null && bzD !== null && bzA !== null && (bzH + bzD + bzA) > 0) {
             const bzSum = bzH + bzD + bzA;
             bzzoiroProbsMap[matchId] = { home: bzH / bzSum, draw: bzD / bzSum, away: bzA / bzSum };
@@ -2061,7 +2093,7 @@
         bzzoiroHtmlMap[matchId] = `<span class="text-[#EF4444]">Error Bzzoiro: ${err.message}</span>`;
       }
       renderMatches();
-      if (mcHtmlMap[matchId] && bzzoiroProbsMap[matchId]) runMonteCarloForMatch(matchId);
+      if (mcHtmlMap[matchId] && (bzzoiroProbsMap[matchId] || bzzoiroBttsMap[matchId] !== undefined)) runMonteCarloForMatch(matchId);
     }
 
     async function loadPropLineForMatch(matchId) {
@@ -2100,7 +2132,7 @@
           const btns = [];
           if (cornersMkt && Array.isArray(cornersMkt.outcomes)) {
             cornersMkt.outcomes.forEach(o => {
-              const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Córners`;
+              const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Corners`;
               const odd = normPropOdd(o.price);
               if (o.point !== undefined) {
                 proplineCornersMap[matchId] = proplineCornersMap[matchId] || { line: Number(o.point) };
@@ -2110,12 +2142,44 @@
               btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
             });
           }
-          if (bttsMkt && Array.isArray(bttsMkt.outcomes)) {
-            bttsMkt.outcomes.forEach(o => {
-              const lbl = `BTTS ${o.name}`;
-              const odd = normPropOdd(o.price);
-              btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
-            });
+          // Ambos anotan: par Sí/No de una MISMA casa (como props NBA), sin
+          // pares pick'em flat 2.00/2.00. Sin par completo no se guarda mapa
+          // y BTTS no compite en el veredicto (no se inventa el sin vig).
+          const bttsPairs = [];
+          bms.forEach(b => {
+            (Array.isArray(b.markets) ? b.markets : [])
+              .filter(mk => String(mk.key || '').includes('btts'))
+              .forEach(mk => {
+                let yes = null, no = null;
+                (Array.isArray(mk.outcomes) ? mk.outcomes : []).forEach(o => {
+                  const nm = String(o.name || '').trim().toLowerCase();
+                  if (!o.price || Number(o.price) === 0) return; // sin precio real no se inventa momio
+                  const odd = normPropOdd(o.price);
+                  if (!(odd > 1)) return;
+                  if (nm === 'sí' || /\b(yes|si)\b/.test(nm.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) yes = odd;
+                  else if (/\bno\b/.test(nm)) no = odd;
+                });
+                if (yes && no) bttsPairs.push({ yes, no, book: b.title || b.name || b.key || '' });
+              });
+          });
+          const bttsPair = bttsPairs
+            .filter(pr => !propIsPickemBook(pr.book) && !(pr.yes >= 1.99 && pr.no >= 1.99))
+            .sort((a, b) => (Math.abs(Math.log(a.yes / a.no)) + Math.abs(Math.log(a.yes / 1.90)) + Math.abs(Math.log(a.no / 1.90))) -
+                            (Math.abs(Math.log(b.yes / b.no)) + Math.abs(Math.log(b.yes / 1.90)) + Math.abs(Math.log(b.no / 1.90))))[0] || null;
+          if (bttsPair) {
+            proplineBttsMap[matchId] = bttsPair;
+            btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','Ambos anotan: Sí',${bttsPair.yes})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">Ambos anotan: Sí <strong>${formatOdd(bttsPair.yes)}</strong></button>`);
+            btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','Ambos anotan: No',${bttsPair.no})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">Ambos anotan: No <strong>${formatOdd(bttsPair.no)}</strong></button>`);
+          } else {
+            delete proplineBttsMap[matchId];
+            if (bttsMkt && Array.isArray(bttsMkt.outcomes)) {
+              bttsMkt.outcomes.forEach(o => {
+                const nm = String(o.name || '').trim().toLowerCase();
+                const lbl = (nm === 'yes' || nm === 'sí' || nm === 'si') ? 'Ambos anotan: Sí' : nm === 'no' ? 'Ambos anotan: No' : `BTTS ${o.name}`;
+                const odd = normPropOdd(o.price);
+                btns.push(`<button type="button" onclick="togglePick('${m.id}','btts','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
+              });
+            }
           }
           if (btns.length > 0) {
             const evId = hit.id || hit.event_id || '';
@@ -2133,6 +2197,7 @@
       }
       renderMatches();
       if (pitchProjectedMap[matchId] && proplineCornersMap[matchId]) projectPitchApiFutureMatch(matchId);
+      else if (mcHtmlMap[matchId] && proplineBttsMap[matchId]) runMonteCarloForMatch(matchId);
     }
 
     function proplinePropEscape(v) {
@@ -2922,7 +2987,7 @@
       if (!m) return;
       const line = document.getElementById(`cornerLine_${matchId}`)?.value || '9.5';
       const odd = parseFloat(document.getElementById(`cornerOdd_${matchId}`)?.value) || 1.90;
-      const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Córners`;
+      const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Corners`;
       togglePick(matchId, 'corners', label, odd);
     }
 
@@ -3104,17 +3169,17 @@
 
         pitchCornersHtmlMap[matchId] = `
           <div class="space-y-1.5 font-mono-num text-[11px]">
-            <div class="text-[#3B82F6] font-bold">PitchAPI Córners · Proy. Total: ${cTotal} (${cH.toFixed(1)} - ${cA.toFixed(1)})</div>
+            <div class="text-[#3B82F6] font-bold">PitchAPI Corners · Proy. Total: ${cTotal} (${cH.toFixed(1)} - ${cA.toFixed(1)})</div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" onclick="addPitchCornerPick('${m.id}','over','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#10B981]">↑ Over ${sugLine} Córners (1.90)</button>
-              <button type="button" onclick="addPitchCornerPick('${m.id}','under','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#EF4444]">↓ Under ${sugLine} Córners (1.90)</button>
+              <button type="button" onclick="addPitchCornerPick('${m.id}','over','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#10B981]">↑ Over ${sugLine} Corners (1.90)</button>
+              <button type="button" onclick="addPitchCornerPick('${m.id}','under','${sugLine}',1.90)" class="odd-cell rounded-lg px-2 py-1 text-[10px] text-[#EF4444]">↓ Under ${sugLine} Corners (1.90)</button>
             </div>
           </div>`;
       } catch (err) {
         if (String(err.message).includes('404')) {
           await projectPitchApiFutureMatch(matchId);
         } else {
-          pitchCornersHtmlMap[matchId] = `<span class="text-[#EF4444]">PitchAPI Córners no disponible: ${err.message}</span>`;
+          pitchCornersHtmlMap[matchId] = `<span class="text-[#EF4444]">PitchAPI Corners no disponible: ${err.message}</span>`;
         }
       }
       renderMatches();
@@ -3123,7 +3188,7 @@
     function addPitchCornerPick(matchId, side, line, odd) {
       const m = loadedMatches.find(x => x.id === matchId);
       if (!m) return;
-      const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Córners`;
+      const label = `${side === 'over' ? 'Over' : 'Under'} ${line} Corners`;
       togglePick(matchId, 'corners', label, Number(odd) || 1.90);
     }
 
@@ -3447,7 +3512,7 @@
                     </div>
                   </div>
                   <div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 space-y-2">
-                    <div class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">O/U Córners (Momio Manual)</div>
+                    <div class="font-display uppercase text-[10px] font-bold tracking-wider text-[#A1A1AA]">O/U Corners (Momio Manual)</div>
                     <div class="flex flex-wrap items-center gap-2">
                       <select id="cornerLine_${m.id}" class="rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1.5 text-xs font-mono-num font-bold text-[#FAFAFA]"><option value="7.5">7.5</option><option value="8.5">8.5</option><option value="9.5" selected>9.5</option><option value="10.5">10.5</option><option value="11.5">11.5</option></select>
                       <input id="cornerOdd_${m.id}" type="number" step="0.01" value="1.90" class="w-16 rounded-lg bg-[#141416] border border-[#26262A] px-2 py-1.5 text-xs font-mono-num font-bold text-[#10B981]" />
@@ -3485,7 +3550,7 @@
                   <div class="text-[10px] text-[#A1A1AA]">La tarjeta junta los 4 mercados Thor (con caché del día) y exige props de PropLine ya cargadas con Ver Props.</div>
                 </div>` : ''}
                 ${!isBasket ? `<div id="pitchApiBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchApiHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Stats avanzados, xG y resumen de tiros (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiForMatch('${m.id}')" class="px-3 py-1 rounded-lg bg-[#10B981]/15 border border-[#10B981]/40 hover:bg-[#10B981]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#10B981] transition shrink-0">Ver PitchAPI</button></div>` : ''}
-                ${!isBasket ? `<div id="pitchCornersBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchCornersHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Proyección y líneas de córners (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiCorners('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Córners PitchAPI</button></div>` : ''}
+                ${!isBasket ? `<div id="pitchCornersBox_${m.id}" class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[200px] text-[11px]">${pitchCornersHtmlMap[m.id] || `<span class="text-[#A1A1AA]">Proyección y líneas de córners (PitchAPI)</span>`}</div><button type="button" onclick="renderPitchApiCorners('${m.id}')" class="px-3 py-1 rounded-lg bg-[#3B82F6]/15 border border-[#3B82F6]/40 hover:bg-[#3B82F6]/25 text-[10px] font-display uppercase font-bold tracking-wider text-[#3B82F6] transition shrink-0">Corners PitchAPI</button></div>` : ''}
               </div>
             ` : ''}
           </div>
@@ -3614,6 +3679,10 @@
         picks: betSlip.map(b => {
           const mp = mcProbsMap[b.matchId];
           let modelProb = null;
+          if (mp && b.type === 'btts') {
+            const yesProb = (mp.bttsBlend !== null && mp.bttsBlend !== undefined) ? mp.bttsBlend : mp.btts;
+            modelProb = /:\s*no\b|\bno$/i.test(String(b.selection || '')) ? 1 - yesProb : yesProb;
+          }
           if (mp && b.type === 'ml') {
             if (/empate/i.test(b.selection)) modelProb = mp.draw;
             else if (/1X/.test(b.selection)) modelProb = mp.home + mp.draw;
@@ -3649,8 +3718,11 @@
       const isAway = teamNamesMatch(awayTeam, sel.replace(/\(ml\)|[+-]?\d+(\.\d+)?/g, '').trim());
       if (sel.includes('btts') || sel.includes('ambos')) {
         const both = hScore > 0 && aScore > 0;
-        if (sel.includes('yes') || sel.includes('si') || sel.includes('sí')) return both ? 'won' : 'lost';
-        if (sel.includes('no')) return !both ? 'won' : 'lost';
+        // Palabra completa: 'no' aparece dentro de 'anotan' y no debe contar.
+        // Sin acentos antes de \b: en JS \b es ASCII y 'sí' no cerraba frontera.
+        const selNorm = sel.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (/\b(yes|si)\b/.test(selNorm)) return both ? 'won' : 'lost';
+        if (/\bno\b/.test(selNorm)) return !both ? 'won' : 'lost';
       }
       if (sel.includes('1x')) return hScore >= aScore ? 'won' : 'lost';
       if (sel.includes('x2')) return aScore >= hScore ? 'won' : 'lost';
@@ -4089,7 +4161,7 @@
       if (!Array.isArray(t.picks)) t.picks = [];
       t.picks.push({
         matchId: `leg_${Date.now()}`,
-        selection: 'Over 9.5 Córners',
+        selection: 'Over 9.5 Corners',
         event: 'Equipo Local vs Equipo Visita',
         market: 'Córners',
         type: 'corners',
@@ -4203,7 +4275,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                           <div>
                             <label class="tme-label">Selección / Línea</label>
-                            <input type="text" class="tme-input" value="${String(p.selection || '').replace(/"/g, '&quot;')}" onchange="updateTicketLegField('${t.id}', ${idx}, 'selection', this.value)" placeholder="Ej. Over 9.5 Córners" />
+                            <input type="text" class="tme-input" value="${String(p.selection || '').replace(/"/g, '&quot;')}" onchange="updateTicketLegField('${t.id}', ${idx}, 'selection', this.value)" placeholder="Ej. Over 9.5 Corners" />
                           </div>
                           <div>
                             <label class="tme-label">Partido / Evento</label>
@@ -4388,14 +4460,18 @@
       if (d.consensus && d.consensus.label) meta.push(d.consensus.label);
       const kpis = [];
       if (d.cornersProj) kpis.push(['Córners proy.', Number(d.cornersProj).toFixed(1)]);
-      kpis.push(['Over 2.5', pct(d.o25)], ['BTTS', pct(d.btts)]);
+      kpis.push(['Over 2.5', pct(d.o25)], ['Ambos anotan', pct(best.market === 'Ambos anotan' && d.bttsBlend !== null && d.bttsBlend !== undefined ? d.bttsBlend : d.btts)]);
       // Riesgo = forma principal en que pierde ESTE pick, con probabilidad del snapshot.
       // El push (líneas enteras/cuartos) no se cuenta como pérdida: best.lose ya lo separa.
       const lineOf = (label) => { const mm = String(label || '').match(/(\d+(?:\.\d+)?)/); return mm ? Number(mm[1]) : null; };
       const loseProb = (best.lose !== null && best.lose !== undefined) ? best.lose : Math.max(0, 1 - (best.prob || 0) - (best.push || 0));
       const pushTxt = (best.push > 0.005) ? ` · push ${pct(best.push)}` : '';
       let riskMain = '';
-      if (best.market === 'Córners') {
+      if (best.market === 'Ambos anotan') {
+        riskMain = String(best.selection || '').endsWith(': Sí')
+          ? `que un equipo se quede en cero ${pct(loseProb) || '--'}`
+          : `que ambos anoten ${pct(loseProb) || '--'}`;
+      } else if (best.market === 'Córners') {
         const line = d.cornersLine ?? lineOf(best.label);
         const isOver = String(best.label || '').startsWith('Over');
         riskMain = `proyección ${d.cornersProj ? Number(d.cornersProj).toFixed(1) : '--'} vs línea ${line ?? '--'} · ${isOver ? 'no superar la línea' : 'superar la línea'} ${pct(loseProb) || '--'}${pushTxt}`;
@@ -4430,7 +4506,7 @@
       const noBetLine = d.noBet ? `<div style="margin-top:12px;font-size:14px;font-weight:800;color:#FBBF24">No apostar: ${escapeRadarHtml(d.noBet.label)} @ ${Number(d.noBet.odd).toFixed(2)} · EV ${Number(d.noBet.ev).toFixed(1)}%</div>` : '';
       const sourcesUsed = (Array.isArray(d.sourcesUsed) && d.sourcesUsed.length)
         ? d.sourcesUsed
-        : ['Dixon-Coles', ...((d.iaProb !== null && d.iaProb !== undefined) ? ['Bzzoiro'] : []), ...(d.cornersProj ? ['PitchAPI'] : [])];
+        : ['Dixon-Coles', ...((d.iaProb !== null && d.iaProb !== undefined) ? ['Bzzoiro'] : []), ...(best.market === 'Córners' && d.cornersProj ? ['PitchAPI'] : []), ...(best.market === 'Ambos anotan' ? ['PropLine'] : [])];
       const footerSources = sourcesUsed.map(x => String(x).toUpperCase()).join(' · ');
       const ratingColor = escapeRadarHtml(d.ratingColor || '#4ADE80');
       const statCards = [
@@ -4628,9 +4704,9 @@
     function formatDkLegMarket(selection) {
       const s = String(selection || '').toLowerCase();
       if (s.includes('(ml)') || s.includes('moneyline')) return 'Moneyline · Main Market';
-      if (s.includes('over ') || s.includes('under ')) return 'Total · Main Market';
       if (s.includes('córner') || s.includes('corner')) return 'Corners · Alt Market';
-      if (s.includes('btts')) return 'BTTS · Main Market';
+      if (s.includes('btts') || s.includes('ambos')) return 'BTTS · Main Market';
+      if (s.includes('over ') || s.includes('under ')) return 'Total · Main Market';
       return 'Spread · Main Market';
     }
 
