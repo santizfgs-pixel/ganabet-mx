@@ -2126,7 +2126,7 @@
       renderMatches();
       try {
         const isBasket = sportKey.startsWith('basketball') || sportKey.startsWith('football') || sportKey.startsWith('baseball') || sportKey.startsWith('hockey');
-        const reqMarkets = isBasket ? 'h2h,spreads,totals' : 'total_corners,btts';
+        const reqMarkets = isBasket ? 'h2h,spreads,totals' : 'total_corners,both_teams_to_score';
         const res = await fetch(`/api/propline?path=sports/${sportKey}/odds&markets=${reqMarkets}&apiKey=${encodeURIComponent(apiKeys.propline)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -2137,8 +2137,10 @@
         } else {
           const bms = Array.isArray(hit.bookmakers) ? hit.bookmakers : [];
           const allMkts = bms.flatMap(b => Array.isArray(b.markets) ? b.markets : []);
-          const cornersMkt = allMkts.find(mk => String(mk.key || '').includes('corner'));
-          const bttsMkt = allMkts.find(mk => String(mk.key || '').includes('btts'));
+          // Clave real de PropLine: 'both_teams_to_score' (pedir 'btts' no
+          // devuelve el mercado). Se acepta cualquier variante con btts/both.
+          const isBttsKey = (mk) => /btts|both/.test(String(mk.key || '').toLowerCase());
+          const bttsMkt = allMkts.find(isBttsKey);
           const normPropOdd = (raw) => {
             const n = Number(raw);
             if (!raw || isNaN(n) || n === 0) return 1.9;
@@ -2146,17 +2148,36 @@
             return n;
           };
           const btns = [];
-          if (cornersMkt && Array.isArray(cornersMkt.outcomes)) {
-            cornersMkt.outcomes.forEach(o => {
-              const lbl = `${o.name}${o.point !== undefined ? ' ' + o.point : ''} Corners`;
-              const odd = normPropOdd(o.price);
-              if (o.point !== undefined) {
-                proplineCornersMap[matchId] = proplineCornersMap[matchId] || { line: Number(o.point) };
-                if (/over/i.test(o.name)) proplineCornersMap[matchId].over = odd;
-                if (/under/i.test(o.name)) proplineCornersMap[matchId].under = odd;
-              }
-              btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','${lbl.replace(/'/g, "\\'")}',${odd})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">${lbl} <strong>${formatOdd(odd)}</strong></button>`);
-            });
+          // Corners: par Over/Under COMPLETO de una misma casa y misma línea,
+          // recorriendo todas las casas (la primera puede traer solo un lado).
+          const cornersPairs = [];
+          bms.forEach(b => {
+            (Array.isArray(b.markets) ? b.markets : [])
+              .filter(mk => String(mk.key || '').toLowerCase().includes('corner'))
+              .forEach(mk => {
+                const byLine = {};
+                (Array.isArray(mk.outcomes) ? mk.outcomes : []).forEach(o => {
+                  if (o.point === undefined || !o.price || Number(o.price) === 0) return;
+                  const odd = normPropOdd(o.price);
+                  if (!(odd > 1)) return;
+                  const line = Number(o.point);
+                  byLine[line] = byLine[line] || { line, book: b.title || b.name || b.key || '' };
+                  if (/over/i.test(o.name)) byLine[line].over = odd;
+                  if (/under/i.test(o.name)) byLine[line].under = odd;
+                });
+                Object.values(byLine).forEach(pr => { if (pr.over && pr.under) cornersPairs.push(pr); });
+              });
+          });
+          const cornersPair = cornersPairs
+            .filter(pr => !propIsPickemBook(pr.book) && !(pr.over >= 1.99 && pr.under >= 1.99))
+            .sort((a, b) => (Math.abs(Math.log(a.over / a.under)) + Math.abs(Math.log(a.over / 1.90)) + Math.abs(Math.log(a.under / 1.90))) -
+                            (Math.abs(Math.log(b.over / b.under)) + Math.abs(Math.log(b.over / 1.90)) + Math.abs(Math.log(b.under / 1.90))))[0] || null;
+          if (cornersPair) {
+            proplineCornersMap[matchId] = { line: cornersPair.line, over: cornersPair.over, under: cornersPair.under };
+            btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','Over ${cornersPair.line} Corners',${cornersPair.over})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">Over ${cornersPair.line} Corners <strong>${formatOdd(cornersPair.over)}</strong></button>`);
+            btns.push(`<button type="button" onclick="togglePick('${m.id}','corners','Under ${cornersPair.line} Corners',${cornersPair.under})" class="odd-cell rounded-lg px-2 py-1 font-mono-num text-[11px]">Under ${cornersPair.line} Corners <strong>${formatOdd(cornersPair.under)}</strong></button>`);
+          } else {
+            delete proplineCornersMap[matchId];
           }
           // Ambos anotan: par Sí/No de una MISMA casa (como props NBA), sin
           // pares pick'em flat 2.00/2.00. Sin par completo no se guarda mapa
@@ -2164,7 +2185,7 @@
           const bttsPairs = [];
           bms.forEach(b => {
             (Array.isArray(b.markets) ? b.markets : [])
-              .filter(mk => String(mk.key || '').includes('btts'))
+              .filter(isBttsKey)
               .forEach(mk => {
                 let yes = null, no = null;
                 (Array.isArray(mk.outcomes) ? mk.outcomes : []).forEach(o => {
@@ -2200,7 +2221,8 @@
           if (btns.length > 0) {
             const evId = hit.id || hit.event_id || '';
             const propsBtn = (evId && sportKey.startsWith('basketball')) ? `<button type="button" onclick="loadPropLineEventOdds('${m.id}','${sportKey}','${evId}')" class="px-2 py-1 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 hover:bg-[#F59E0B]/25 text-[10px] font-display uppercase font-bold text-[#F59E0B] transition">+ Props / Más mercados</button>` : '';
-            proplineHtmlMap[matchId] = `<div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[#10B981] font-mono-num text-[10px] font-bold">PropLine (${sportKey}) · Momios reales:</span>${propsBtn}</div><div class="flex flex-wrap gap-1.5">${btns.join('')}</div></div>`;
+            const noBttsNote = (!isBasket && !bttsPair) ? `<div class="text-[#F59E0B] text-[10px]">PropLine no trajo Ambos anotan para este partido.</div>` : '';
+            proplineHtmlMap[matchId] = `<div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[#10B981] font-mono-num text-[10px] font-bold">PropLine (${sportKey}) · Momios reales:</span>${propsBtn}</div><div class="flex flex-wrap gap-1.5">${btns.join('')}</div>${noBttsNote}</div>`;
           } else {
             const evId = hit.id || hit.event_id || '';
             const availKeys = [...new Set(allMkts.map(mk => mk.key).filter(Boolean))].join(', ') || Object.keys(hit).slice(0, 6).join(', ');
@@ -2213,7 +2235,7 @@
       }
       renderMatches();
       if (pitchProjectedMap[matchId] && proplineCornersMap[matchId]) projectPitchApiFutureMatch(matchId);
-      else if (mcHtmlMap[matchId] && proplineBttsMap[matchId]) runMonteCarloForMatch(matchId);
+      if (mcHtmlMap[matchId] && (proplineBttsMap[matchId] || proplineCornersMap[matchId])) runMonteCarloForMatch(matchId);
     }
 
     function proplinePropEscape(v) {
