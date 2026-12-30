@@ -1114,6 +1114,7 @@
     let radarEvMap = {}; // matchId -> snapshot real para tarjeta RADAR EV
     let bzzoiroProbsMap = {}; // matchId -> {home,draw,away} IA Bzzoiro
     let bzzoiroBttsMap = {}; // matchId -> prob. IA Bzzoiro de Ambos anotan (0-1)
+    let bzzoiroCornersMap = {}; // matchId -> {total, home, away} proyección córners IA Bzzoiro (solo si la trae)
     let pitchProjectedMap = {}; // matchId -> true si ya se proyectó PitchAPI
     let pitchCornersProjMap = {}; // matchId -> {proj, home, away} proyección córners PitchAPI
     let bzzoiroHtmlMap = {};
@@ -1853,10 +1854,25 @@
         { label: `Under ${totLineDC} goles`, market: 'Goles', type: 'total', selection: `Under ${totLineDC}`, prob: bUnderD.win, push: bUnderD.push, lose: bUnderD.lose, odd: m.total?.underOdd }
       ];
       const plC = proplineCornersMap[matchId], pjC = pitchCornersProjMap[matchId];
+      // Confirmación Bzzoiro en Corners: si la IA trae proyección de córners, es
+      // segunda proyección. Se mezclan las proyecciones antes de Poisson
+      // (PitchAPI principal 60% / Bzzoiro 40%); sin proyección IA, igual que antes.
+      const bzC = bzzoiroCornersMap[matchId];
+      const bzCornersProj = (bzC && isFinite(bzC.total) && bzC.total > 0) ? bzC.total : null;
+      const cornersProjUsed = (pjC && pjC.proj > 0)
+        ? (bzCornersProj !== null ? pjC.proj * 0.6 + bzCornersProj * 0.4 : pjC.proj)
+        : null;
+      const cornersDistFor = (proj) => { const d = []; let t = Math.exp(-proj); for (let k = 0; k <= 40; k++) { if (k > 0) t *= proj / k; d.push(t); } return d; };
+      let pitchCornersD = null, bzCornersD = null; // {over, under} por fuente, para consenso
       if (plC && plC.line && pjC && pjC.proj > 0) {
-        const cDist = []; let termC = Math.exp(-pjC.proj);
-        for (let k = 0; k <= 40; k++) { if (k > 0) termC *= pjC.proj / k; cDist.push(termC); }
+        const cDist = cornersDistFor(cornersProjUsed);
         const cOverD = lineDist(cDist, plC.line, true), cUnderD = lineDist(cDist, plC.line, false);
+        const pDist = cornersDistFor(pjC.proj);
+        pitchCornersD = { over: lineDist(pDist, plC.line, true), under: lineDist(pDist, plC.line, false) };
+        if (bzCornersProj !== null) {
+          const bDist = cornersDistFor(bzCornersProj);
+          bzCornersD = { over: lineDist(bDist, plC.line, true), under: lineDist(bDist, plC.line, false) };
+        }
         candidates.push({ label: `Over ${plC.line} Corners`, market: 'Córners', type: 'corners', selection: `Over ${plC.line} Corners`, prob: cOverD.win, push: cOverD.push, lose: cOverD.lose, odd: plC.over });
         candidates.push({ label: `Under ${plC.line} Corners`, market: 'Córners', type: 'corners', selection: `Under ${plC.line} Corners`, prob: cUnderD.win, push: cUnderD.push, lose: cUnderD.lose, odd: plC.under });
       }
@@ -1898,6 +1914,10 @@
         };
         const iaProbFor = (c) => {
           if (!c) return null;
+          if (c.market === 'Córners') {
+            if (!bzCornersD) return null;
+            return c.label.startsWith('Over') ? bzCornersD.over.win : bzCornersD.under.win;
+          }
           if (c.market === 'Ambos anotan') return bzBtts === null ? null : (c.selection.endsWith(': Sí') ? bzBtts : 1 - bzBtts);
           if (!bz) return null;
           if (c.selection === `${m.home} (ML)`) return bz.home;
@@ -1916,16 +1936,29 @@
           if (c.selection === 'Doble Oport. X2') return { name: 'Dixon-Coles', prob: pd + pa, lose: ph };
           if (c.market === 'Goles') { const d = c.label.startsWith('Over') ? mOverD : mUnderD; return { name: 'Dixon-Coles', prob: d.win, lose: d.lose }; }
           if (c.market === 'Ambos anotan') { const yes = c.selection.endsWith(': Sí'); return { name: 'Dixon-Coles', prob: yes ? bttsp : 1 - bttsp, lose: yes ? 1 - bttsp : bttsp }; }
-          if (c.market === 'Córners') return { name: 'Modelo córners', prob: c.prob, lose: c.lose ?? (1 - c.prob - (c.push || 0)) };
+          if (c.market === 'Córners') {
+            if (pitchCornersD) { const d = c.label.startsWith('Over') ? pitchCornersD.over : pitchCornersD.under; return { name: 'PitchAPI', prob: d.win, lose: d.lose }; }
+            return { name: 'Modelo córners', prob: c.prob, lose: c.lose ?? (1 - c.prob - (c.push || 0)) };
+          }
           return null;
         };
         const consensusSources = [];
         const modelSrc = modelSourceFor(best);
-        if (modelSrc) consensusSources.push(modelSrc);
         const houseProbBest = houseProbFor(best);
-        if (houseProbBest !== null && houseProbBest !== undefined) consensusSources.push({ name: 'Casa', prob: houseProbBest, lose: Math.max(0, (1 - (best.push || 0)) - houseProbBest) });
         const iaProbBest = iaProbFor(best);
-        if (iaProbBest !== null && iaProbBest !== undefined) consensusSources.push({ name: 'IA', prob: iaProbBest, lose: 1 - iaProbBest });
+        const houseSrc = (houseProbBest !== null && houseProbBest !== undefined)
+          ? { name: 'Casa', prob: houseProbBest, lose: Math.max(0, (1 - (best.push || 0)) - houseProbBest) } : null;
+        const iaSrc = (iaProbBest !== null && iaProbBest !== undefined)
+          ? { name: best.market === 'Córners' ? 'IA Bzzoiro' : 'IA', prob: iaProbBest, lose: best.market === 'Córners' && bzCornersD ? (best.label.startsWith('Over') ? bzCornersD.over.lose : bzCornersD.under.lose) : 1 - iaProbBest } : null;
+        if (best.market === 'Córners') {
+          if (modelSrc) consensusSources.push(modelSrc);
+          if (iaSrc) consensusSources.push(iaSrc);
+          if (houseSrc) consensusSources.push(houseSrc);
+        } else {
+          if (modelSrc) consensusSources.push(modelSrc);
+          if (houseSrc) consensusSources.push(houseSrc);
+          if (iaSrc) consensusSources.push(iaSrc);
+        }
         const consensus = computeSourceConsensus(consensusSources, best.odd);
         consensus.label = `Consenso ${consensus.positive}/${consensus.total}` + (iaProbBest === null || iaProbBest === undefined ? ((bz || bzBtts !== null) ? ' · sin IA aplicable' : ' · sin IA') : '');
         consensus.detail = consensus.sources.map(x => `${x.name} ${x.positive ? '✓' : '✗'}`).join(' · ');
@@ -1948,7 +1981,9 @@
           best: { ...best }, houseProb: houseProbBest, iaProb: iaProbBest, consensus,
           homeProb: bh, drawProb: bd, awayProb: ba, topScore: topScores[0]?.score || null,
           o25: o25p, btts: bttsp, bttsBlend: bttsBlendYes,
-          cornersProj: (pjC && pjC.proj > 0) ? pjC.proj : null,
+          cornersProj: cornersProjUsed,
+          cornersPitchProj: (pjC && pjC.proj > 0) ? pjC.proj : null,
+          cornersBzzoiroProj: bzCornersProj,
           cornersLine: (plC && plC.line) ? plC.line : null,
           sourcesUsed,
           noBet: trap ? { label: trap.label, odd: trap.odd, ev: trap.ev, market: trap.market } : null
@@ -1970,12 +2005,18 @@
         : best.market === 'Ambos anotan'
           ? `El modelo ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`
           : best.market === 'Córners'
-          ? `La proyección de córners (${pjC.proj.toFixed(1)}) ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado.`
+          ? `La proyección de córners (${cornersProjUsed.toFixed(1)}${bzCornersProj !== null ? `, PitchAPI ${pjC.proj.toFixed(1)} + IA Bzzoiro ${bzCornersProj.toFixed(1)}` : ''}) ve valor en ${best.label}: ${(best.prob*100).toFixed(1)}% estimado.`
           : `El modelo ve más valor en ${best.label} de lo que paga la casa: ${(best.prob*100).toFixed(1)}% estimado · ventaja ${best.ev >= 0 ? '+' : ''}${best.ev.toFixed(1)}%.`) + pushNote;
       const cornersBlock = (plC && plC.line && pjC) ? (() => {
         const cOver = ranked.find(c => c.market === 'Córners' && c.label.startsWith('Over'));
         const trap = cOver && cOver.ev <= -15 ? `<div class="bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-lg px-2.5 py-1.5 text-[11px]"><strong class="text-[#EF4444]">${cOver.label}: evitar</strong>, ventaja estimada <span class="font-mono-num font-bold text-[#EF4444]">${cOver.ev.toFixed(1)}%</span>.</div>` : '';
-        return `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Córners proyectados</span><span class="font-mono-num text-sm font-bold">${pjC.proj.toFixed(1)} <span class="text-[10px] text-[#A1A1AA]">(${pjC.home.toFixed(1)} – ${pjC.away.toFixed(1)})</span></span></div>${trap}</div>`;
+        const bzLine = bzCornersProj !== null
+          ? `<div class="flex justify-between items-center text-[11px] font-mono-num"><span class="text-[#A1A1AA]">PitchAPI ${pjC.proj.toFixed(1)} · IA Bzzoiro ${bzCornersProj.toFixed(1)}</span><span class="text-[#A1A1AA]">combinada <strong class="text-[#FAFAFA]">${cornersProjUsed.toFixed(1)}</strong></span></div>`
+          : '';
+        const disagree = (bzCornersProj !== null && Math.abs(pjC.proj - bzCornersProj) > 2.5)
+          ? `<div class="bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded-lg px-2.5 py-1.5 text-[11px]"><strong class="text-[#F59E0B]">Desacuerdo de proyecciones:</strong> PitchAPI ${pjC.proj.toFixed(1)} vs IA Bzzoiro ${bzCornersProj.toFixed(1)} (${Math.abs(pjC.proj - bzCornersProj).toFixed(1)} córners de diferencia). La combinada ya lo modera; tómalo con más cuidado.</div>`
+          : '';
+        return `<div class="bg-[#0A0A0A] border border-[#26262A] rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-[11px] uppercase font-bold text-[#A1A1AA]">Córners proyectados</span><span class="font-mono-num text-sm font-bold">${cornersProjUsed.toFixed(1)} <span class="text-[10px] text-[#A1A1AA]">(${pjC.home.toFixed(1)} – ${pjC.away.toFixed(1)})</span></span></div>${bzLine}${disagree}${trap}</div>`;
       })() : '';
       const bttsBlock = (plB && plB.yes > 1 && plB.no > 1 && bttsBlendYes !== null) ? (() => {
         const cYes = ranked.find(c => c.selection === 'Ambos anotan: Sí');
@@ -2051,6 +2092,7 @@
           return teamNamesMatch(h, m.home) && teamNamesMatch(a, m.away);
         });
         if (!hit) {
+          delete bzzoiroCornersMap[matchId];
           bzzoiroHtmlMap[matchId] = `<span class="text-[#A1A1AA]">Sin predicción ≥80% disponible en Bzzoiro para este partido.</span>`;
         } else {
           const fmtPct = (v) => {
@@ -2092,6 +2134,12 @@
           const bzBttsPct = toNumPct(pBtts);
           if (bzBttsPct !== null && bzBttsPct >= 0 && bzBttsPct <= 100) bzzoiroBttsMap[matchId] = bzBttsPct / 100;
           else delete bzzoiroBttsMap[matchId];
+          // Proyección de córners IA: solo si viene numérica válida; si no, no se inventa.
+          const bzCornersNum = (v) => { const n = Number(v); return (v !== undefined && v !== null && v !== '--' && isFinite(n) && n > 0) ? n : null; };
+          const bzCT = bzCornersNum(cT), bzCH = bzCornersNum(cH), bzCA = bzCornersNum(cA);
+          const bzCornersTotal = bzCT !== null ? bzCT : ((bzCH !== null && bzCA !== null) ? bzCH + bzCA : null);
+          if (bzCornersTotal !== null && bzCornersTotal > 0) bzzoiroCornersMap[matchId] = { total: bzCornersTotal, home: bzCH, away: bzCA };
+          else delete bzzoiroCornersMap[matchId];
           if (bzH !== null && bzD !== null && bzA !== null && (bzH + bzD + bzA) > 0) {
             const bzSum = bzH + bzD + bzA;
             bzzoiroProbsMap[matchId] = { home: bzH / bzSum, draw: bzD / bzSum, away: bzA / bzSum };
@@ -2109,7 +2157,7 @@
         bzzoiroHtmlMap[matchId] = `<span class="text-[#EF4444]">Error Bzzoiro: ${err.message}</span>`;
       }
       renderMatches();
-      if (mcHtmlMap[matchId] && (bzzoiroProbsMap[matchId] || bzzoiroBttsMap[matchId] !== undefined)) runMonteCarloForMatch(matchId);
+      if (mcHtmlMap[matchId] && (bzzoiroProbsMap[matchId] || bzzoiroBttsMap[matchId] !== undefined || bzzoiroCornersMap[matchId])) runMonteCarloForMatch(matchId);
     }
 
     async function loadPropLineForMatch(matchId) {
